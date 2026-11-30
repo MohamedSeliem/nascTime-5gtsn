@@ -1,0 +1,26 @@
+A5 regression (development level 2; not scientific evidence)
+tree: ee18880 + A5 working tree (check_m2s72_stage6.py sha256 54a30adf954ac9cec6f06b1510a92da7fa56e5502b74662d7ac87b92dec45ab8)
+python 3.13.18; SIMU5G_ROOT simu5g-1.8.1
+
+## local tier-0 replica (.github/workflows/tier0-python.yml suites at their declared lines)
+OK   test_m2s72_a2.py: A-2 tests: 18 / 18 PASS (13s)
+OK   test_m2s72_a2probe.py: A-2 probe tests: 11 / 11 PASS (6s)
+OK   test_m2s72_a2v1.py: 10 / 10 PASS (11s)
+OK   test_m2s72_gen.py: generator negative tests: 67 PASS, 0 FAIL (2s)
+OK   test_m2s72s5.py: S5-1 tests: 38 / 38 PASS (17s)
+OK   test_m2s72s5_2.py: S5-2 tests: 28 / 28 PASS (0s)
+OK   test_m2s72s5_n2.py: S5 N = 2 tests: 19 / 19 PASS (21s)
+OK   test_m2s72s5_smoke.py: S5 smoke contract tests: 9 / 9 PASS (0s)
+OK   test_m2s72_a21.py: A-2.1 tests: 18 / 18 PASS, 0 PENDING, 0 FAIL (19s)
+OK   test_m2s72_a21_fixture.py: A-2.1 fixture-extractor tests: 14 / 14 PASS, 0 FAIL (2s)
+OK   test_tsnaf_compile.py: TSN AF compiler tests: 147 / 147 PASS, 0 FAIL; 37 compatibility cases reproduced (5s)
+OK   test_tsnaf_compile_tas.py: M2B-3 S-CFG/2 TAS compiler tests: 54 / 54 PASS, 0 FAIL (0s)
+OK   test_m2s72_e0vn21.py: WP-A1 e0vn21 tests: 52 / 52 PASS, 0 FAIL (32s)
+OK   test_m2s72_e0vn_batch.py: A3 E0v-N batch tests: 30 / 30 PASS, 0 FAIL (456s)
+OK   test_m2s72_a2d.py: A2 diagnostic tests: 17 / 17 PASS, 0 FAIL (4s)
+tier-0 local: 15 suites at their declared lines, 0 failed
+
+## suites not in tier 0
+A4a tests: 13 / 13 PASS, 0 FAIL
+A4b tests: 15 / 15 PASS, 0 FAIL
+A5 Stage 6 tests: 16 / 16 PASS, 0 FAIL

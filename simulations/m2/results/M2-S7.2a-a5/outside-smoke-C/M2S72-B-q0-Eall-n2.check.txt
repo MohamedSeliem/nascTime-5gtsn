@@ -1,0 +1,9 @@
+M2-S7.2a Stage 6 entry, mode outside: M2S72-B-q0-Eall-n2
+arguments: outside /tmp/claude-0/-home-user-nascTime-5gtsn/74ae9819-0e24-50b5-8ffd-ba337ada4f7b/scratchpad/a5dev/A M2S72-B-q0-Eall-n2 /tmp/claude-0/-home-user-nascTime-5gtsn/74ae9819-0e24-50b5-8ffd-ba337ada4f7b/scratchpad/a5dev/C M2S72-B-q0-Eall-n2 0 ue[1],dsTt[1],talker[1] --canary --out results/M2-S7.2a-a5/outside-smoke-C
+development level 2; Stage 6 acceptance deferred to the independent execution
+
+PASS | OUT | M2S72-B-q0-Eall-n2-0 vs M2S72-B-q0-Eall-n2-0 | affected ['ue[1]', 'dsTt[1]', 'talker[1]']; 42 files compared; everything outside the affected set identical
+PASS | CK-out-u | M2S72-B-q0-Eall-n2 | one byte of M2S72Bridge.dsTt[0].pcapRecorder[0].pcapng changed; predicted flagged; new differences ['pcap/M2S72Bridge.dsTt[0].pcapRecorder[0].pcapng: bytes differ']
+PASS | CK-out-a | M2S72-B-q0-Eall-n2 | one byte of M2S72Bridge.dsTt[1].pcapRecorder[0].pcapng changed; predicted not flagged; new differences []
+
+VERDICT PASS
