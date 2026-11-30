@@ -1,0 +1,19 @@
+# tools/m2s72s5e_gen.py verify-e1 on OMNeT++'s own resolution (opp_run -q runconfig; no simulation)
+# stack: OMNeT++ Version: 6.5.0 / INET 4.7.0 / Simu5G 1.8.1 (unmodified, 7477d266); m2s72s5e.ini sha256 62dcd602d6eaf3d06e5dbccf1d4c05c5ae16f018ed054960abb64cf0bc8644f3
+M2S72-E1v-q0-idle-n1: M2S72-E0vN-q0-one0-n1-f1 (accepted E0v-N) = this idle config + exactly its 24 load-mixin entries: yes
+M2S72-E1v-q0-idle-n1: numUe 1, HARQ16, scheduler as option q0, gNB and UE MAC logs, no talker load app: yes
+M2S72-E1v-q0-idle-n2: M2S72-E0vN-q0-one0-n2-f1 (accepted E0v-N) = this idle config + exactly its 25 load-mixin entries: yes
+M2S72-E1v-q0-idle-n2: numUe 2, HARQ16, scheduler as option q0, gNB and UE MAC logs, no talker load app: yes
+M2S72-E1v-q0-idle-n4: M2S72-E0vN-q0-one0-n4-f1 (accepted E0v-N) = this idle config + exactly its 27 load-mixin entries: yes
+M2S72-E1v-q0-idle-n4: numUe 4, HARQ16, scheduler as option q0, gNB and UE MAC logs, no talker load app: yes
+M2S72-E1v-q0-idle-n8: M2S72-E0vN-q0-one0-n8-f1 (accepted E0v-N) = this idle config + exactly its 31 load-mixin entries: yes
+M2S72-E1v-q0-idle-n8: numUe 8, HARQ16, scheduler as option q0, gNB and UE MAC logs, no talker load app: yes
+M2S72-E1v-qdu-idle-n1: M2S72-E0vN-qdu-one0-n1-f1 (accepted E0v-N) = this idle config + exactly its 24 load-mixin entries: yes
+M2S72-E1v-qdu-idle-n1: numUe 1, HARQ16, scheduler as option qdu, gNB and UE MAC logs, no talker load app: yes
+M2S72-E1v-qdu-idle-n2: M2S72-E0vN-qdu-one0-n2-f1 (accepted E0v-N) = this idle config + exactly its 25 load-mixin entries: yes
+M2S72-E1v-qdu-idle-n2: numUe 2, HARQ16, scheduler as option qdu, gNB and UE MAC logs, no talker load app: yes
+M2S72-E1v-qdu-idle-n4: M2S72-E0vN-qdu-one0-n4-f1 (accepted E0v-N) = this idle config + exactly its 27 load-mixin entries: yes
+M2S72-E1v-qdu-idle-n4: numUe 4, HARQ16, scheduler as option qdu, gNB and UE MAC logs, no talker load app: yes
+M2S72-E1v-qdu-idle-n8: M2S72-E0vN-qdu-one0-n8-f1 (accepted E0v-N) = this idle config + exactly its 31 load-mixin entries: yes
+M2S72-E1v-qdu-idle-n8: numUe 8, HARQ16, scheduler as option qdu, gNB and UE MAC logs, no talker load app: yes
+E1-idle configuration check: all as generated

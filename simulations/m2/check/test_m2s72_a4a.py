@@ -108,7 +108,9 @@ def _():
     text = open(p).read()
     assert text.count("\ninclude m2s72s5.ini\n") == 1 and "include m2s72.ini" not in text
     sec = sections(p)
-    assert list(sec) == E3V, list(sec)
+    # A4b appends the E1-idle sections after these (the file's single owner, m2s72s5e_gen.py); E3v stays first and exact
+    assert [x for x in sec if x.startswith("M2S72-E3v")] == E3V and list(sec)[:3] == E3V, list(sec)
+    sec = {k: v for k, v in sec.items() if k in E3V}
     acc = set(re.findall(r"^\[Config ([^\]]+)\]", open(os.path.join(M2, "m2s72.ini")).read() +
                          open(os.path.join(M2, "m2s72s5.ini")).read(), re.M))
     assert not acc & set(sec)
