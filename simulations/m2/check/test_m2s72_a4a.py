@@ -244,7 +244,7 @@ def _():
         assert g["schema"] == "m2s72-mac-grammar/1" and g["sources"][0]["config"] == "M2S72-E0v-q0-f1"
         assert g["sources"][0]["digest_sha256"] == sha(src) and len(g["templates"]) == 2
         r = mg2("check", gram, write(d, "a.json", digest(census=(("gnb-mac", "tmpl A N"),))))
-        assert r.returncode == 0 and r.stdout.startswith("PASS | MG-2 | M2S72-E0v-q0-f1-0") and "1 frozen template(s) not seen" in r.stdout, r.stdout
+        assert r.returncode == 0 and r.stdout.startswith("PASS | MG-2 | M2S72-E0v-q0-f1-0") and "1 reference template(s) not seen" in r.stdout, r.stdout
         r = mg2("check", gram, write(d, "b.json", digest(census=(("gnb-mac", "tmpl A N"), ("gnb-mac", "grant is not used N")))))
         assert r.returncode == 1 and r.stdout.startswith("FAIL | MG-2") and "grant is not used" in r.stdout, r.stdout
         r = mg2("check", gram, write(d, "c.json", digest(census=())))
@@ -378,6 +378,27 @@ def _():
             assert r.returncode == 1 and r.stdout.startswith("FAIL | MG-2"), (what, r.stdout)
     finally:
         shutil.rmtree(d)
+
+
+@test("MG-2 status: implementation complete, grammar qualification pending. The authoritative reference grammar is "
+      "not in the repository; without a reference grammar no run can PASS (exit 2, never a PASS row); the module and "
+      "the record state the pending qualification and never call the authoritative grammar frozen")
+def _():
+    import importlib.util as U
+    spec = U.spec_from_file_location("mg2_t", os.path.join(HERE, "m2s72_mg2.py"))
+    m = U.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    assert not os.path.exists(os.path.join(M2, m.GRAMMAR_OF_RECORD)), "a grammar of record appeared: update the status"
+    d = tempfile.mkdtemp()
+    try:
+        r = mg2("check", os.path.join(M2, m.GRAMMAR_OF_RECORD), write(d, "run.json", digest(cfg="M2S72-E0v-q0-f2")))
+        assert r.returncode == 2 and "EVALUATION ERROR" in r.stdout and "PASS" not in r.stdout, r.stdout
+    finally:
+        shutil.rmtree(d)
+    assert "IMPLEMENTATION COMPLETE; GRAMMAR QUALIFICATION PENDING" in open(os.path.join(HERE, "m2s72_mg2.py")).read()
+    rec = open(os.path.join(M2, "results", "M2-S7.2a-a4a-implementation.md")).read()
+    assert "implementation complete, grammar qualification pending" in rec.lower()
+    assert "frozen 1.8.1 mac-log grammar" not in rec.lower()
 
 
 @test("MG-2 reads the census exactly as the accepted per-run checkers write it (check_m2s72_s5v.py / check_m2s72_s5n.py "

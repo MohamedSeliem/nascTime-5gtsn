@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""M2-S7.2a Stage 5, work package A4a (plan rev. 1.1 §3 G-3, core remainder): MG-2, the FROZEN 1.8.1 MAC-log grammar.
+"""M2-S7.2a Stage 5, work package A4a (plan rev. 1.1 §3 G-3, core remainder): MG-2, the 1.8.1 MAC-log grammar guard.
+
+STATUS: IMPLEMENTATION COMPLETE; GRAMMAR QUALIFICATION PENDING. No authoritative 1.8.1 grammar has been frozen: the
+reference file GRAMMAR_OF_RECORD does not exist until the reviewed private evidence (below) has been processed by the
+'freeze' step and committed by a separate reviewed commit. Until then MG-2 cannot PASS any run: 'check' without a
+reference grammar is an evaluation error (exit 2), and every grammar form not in a reference grammar is a FAIL
+(fail closed).
 
 The E0v protocol (results/M2-S7.2a-e0v-protocol.md §4 MG-1, §9) requires that "the 1.8.1 grammar is frozen from the
 first reviewed run, not assumed", by "a separate, reviewed commit before E0v". MG-1 (check_m2s72_s5v.py, accepted,
@@ -9,7 +15,7 @@ module adds the missing freeze and its check. It reads digests only; it never re
 never changes a row or a verdict of any other checker.
 
     m2s72_mg2.py freeze <out grammar json> <reviewed digest json> [<reviewed digest json> ...]
-        writes the frozen grammar, a fixed, versioned specification: schema m2s72-mac-grammar/1, simu5g "1.8.1", the
+        writes a reference grammar, a fixed, versioned specification: schema m2s72-mac-grammar/1, simu5g "1.8.1", the
         declared source, and the union of the (class, template) pairs of the given digests with the provenance of each
         (config and digest sha256). The FIRST digest must be the declared reviewed source (DECLARED_SOURCE_CONFIG);
         further digests are reviewed extensions. Refused (exit 2, nothing written): an existing <out>; another first
@@ -17,10 +23,10 @@ never changes a row or a verdict of any other checker.
         reviewed run may define the grammar). Freezing is a reviewer's act: the file is committed by a separate,
         reviewed commit.
     m2s72_mg2.py check <grammar json> <digest json>
-        MG-2 on one run against the frozen specification, never against a grammar inferred from the run itself:
+        MG-2 on one run against a reference specification, never against a grammar inferred from the run itself:
         refused (exit 2) if the grammar is not simu5g "1.8.1" or if the evaluated digest is one of the grammar's own
         sources (a run never certifies its own grammar). PASS iff every (class, template) of the run's census is in the
-        frozen grammar. An unseen
+        reference grammar. An unseen
         template is a FAIL (fail closed): it needs review and, if accepted, a reviewed extension of the grammar (a new
         freeze from the original and the newly reviewed digests). Templates of the grammar absent from the run are
         reported, never a failure. NOT EVALUATED when the digest has no census (no MAC log). Exit 0 PASS, 1 FAIL,
@@ -78,7 +84,7 @@ def census_pairs(d, path):
 
 def freeze(out, digests):
     if os.path.exists(out):
-        raise EvalError(f"{out} exists; a frozen grammar is never overwritten (extend by a new, reviewed freeze)")
+        raise EvalError(f"{out} exists; a reference grammar is never overwritten (extend by a new, reviewed freeze)")
     if not digests:
         raise EvalError("no digest given")
     pairs, prov = set(), []
@@ -116,7 +122,7 @@ def load_grammar(path):
         raise EvalError(f"{path}: not JSON ({ex})")
     if not isinstance(g, dict) or g.get("schema") != SCHEMA or not isinstance(g.get("templates"), list) \
             or not isinstance(g.get("sources"), list) or not g["sources"]:
-        raise EvalError(f"{path}: not a frozen grammar ({SCHEMA}, with sources)")
+        raise EvalError(f"{path}: not a reference grammar ({SCHEMA}, with sources)")
     if g.get("simu5g") != SIMU5G:
         raise EvalError(f"{path}: a grammar for Simu5G {g.get('simu5g')!r}, not {SIMU5G}")
     if g["sources"][0].get("config") != DECLARED_SOURCE_CONFIG:
@@ -145,11 +151,11 @@ def check(grammar, digest):
     unseen = sorted(run - frozen)
     absent = len(frozen - run)
     if unseen:
-        print(f"FAIL | MG-2 | {name} | {len(unseen)} template(s) not in the frozen grammar (sha256 {gsha[:16]}; review required); first: "
+        print(f"FAIL | MG-2 | {name} | {len(unseen)} template(s) not in the reference grammar (sha256 {gsha[:16]}; review required); first: "
               + "; ".join(f"[{c}] {t[:120]}" for c, t in unseen[:3]))
         return 1
-    print(f"PASS | MG-2 | {name} | all {len(run)} templates in the frozen grammar ({len(frozen)}; sha256 {gsha[:16]}); "
-          f"{absent} frozen template(s) not seen in this run (information)")
+    print(f"PASS | MG-2 | {name} | all {len(run)} templates in the reference grammar ({len(frozen)}; sha256 {gsha[:16]}); "
+          f"{absent} reference template(s) not seen in this run (information)")
     return 0
 
 
