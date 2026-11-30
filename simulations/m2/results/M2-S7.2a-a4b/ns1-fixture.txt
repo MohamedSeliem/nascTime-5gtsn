@@ -1,4 +1,5 @@
 # check/m2s72_strand.py ns1 on the committed genuine 1.8.1 fixture check/fixtures/a2v1-first-chain.log.gz (A2-V1 excerpt, M2S72-E0vN-q0-one0-n2-f1_A2V1: one0, UE 0 loaded; NOT an E1 run). Development evidence only.
+# node map: check/fixtures/a2v1-first-chain.meta.json (node_ids {0: 2049, 1: 2050}, extracted from the run's .sca by the accepted m2s72_a21_fixture.node_ids())
 ## loaded = 0 (the configuration's placement)
 INFO | NS-1 UE 0 (node 2049, loaded: reported, not gated) | stranding events 4 [(0.32, 2840), (0.341, 5680), (0.36, 8520)] (residuals: 4 whole-SDU backlog, 0 partially sent head); 348 SDUs, 361 PDUs, 337 completed, 11 left at the end; max gNB wait 4.476 ms (reported, not a gate)
 PASS | NS-1 UE 1 (node 2050) | stranding events 0; 10 SDUs, 10 PDUs, 10 completed, 0 left at the end; max gNB wait 0.996 ms (reported, not a gate)

@@ -32,7 +32,8 @@ UNCHANGED = ["simulations/m2/m2s72.ini", "simulations/m2/m2s72s5.ini", "simulati
              "simulations/m2/check/check_m2b3_tas_config.py", "simulations/m2/check/test_tsnaf_compile.py",
              "simulations/m2/check/m2s72_fgo_registry.json", "simulations/m2/check/expect", "simulations/m2/check/fixtures",
              "simulations/m2/m2s72s5.sh", "simulations/m2/m2s72s5n.sh", "simulations/m2/m2s72.sh", "simulations/m2/scfg",
-             "simulations/m1/check/check_v181.py", "src", ".github"]
+             "simulations/m1/check/check_v181.py", "simulations/m2/check/m2s72_runs.py",
+             "simulations/m2/results/M2-S7.2a-a4a", "src", ".github"]
 RESULTS = []
 
 
@@ -225,79 +226,153 @@ def pdu(t, node, n):
     return (t, node, f"NrRlcUmTxEntity::rlcPduMake - send PDU size {n} to lower layer")
 
 
-def ns1(lines, n, loaded="none", *extra):
+def sca(path, nodes):
+    """a .sca with the accepted par-line form of the UE NR MAC node ids ({k: node}; values may be any text)"""
+    with open(path, "w") as fh:
+        fh.write("version 3\nrun M2S72-test-0\n")
+        for k, v in nodes.items():
+            fh.write(f"par M2S72Bridge.ue[{k}].cellularNic.nrMac macNodeId {v}\n")
+        fh.write("par M2S72Bridge.gnb1.cellularNic.mac macNodeId 1\n")
+
+
+def ns1(lines, n, loaded="none", *extra, nodes=None, mapfile=None):
+    """NS-1 on a synthetic log; node map: a .sca from 'nodes' (default ue[k] -> 2049 + k), or the given map file"""
     d = tempfile.mkdtemp()
     try:
         p = os.path.join(d, "run.log.gz")
         log(p, lines)
-        return run(os.path.join(HERE, "m2s72_strand.py"), "ns1", p, str(n), loaded, *extra, cwd=HERE)
+        if mapfile is None:
+            mapfile = os.path.join(d, "0.sca")
+            sca(mapfile, {k: 2049 + k for k in range(n)} if nodes is None else nodes)
+        return run(os.path.join(HERE, "m2s72_strand.py"), "ns1", p, mapfile, str(n), loaded, *extra, cwd=HERE)
     finally:
         shutil.rmtree(d)
+
+
+def cut(node):
+    return [sdu(0.100, node, 100), pdu(0.101, node, 52), sdu(0.120, node, 100), pdu(0.121, node, 54), pdu(0.121, node, 101)]
+
+
+def clean(node):
+    return [sdu(0.100, node, 100), pdu(0.101, node, 101), sdu(0.120, node, 100), pdu(0.121, node, 101)]
 
 
 @test("NS-1 synthetic: light whole-SDU traffic PASS; the #311 tail cut (remainder sent only with the next SDU) FAIL with "
       "a partially sent head; a short (< 2 slot) gap PASS; a residual at the end of the run PASS (no next arrival)")
 def _():
-    clean = [sdu(0.100, 2049, 100), pdu(0.101, 2049, 101), sdu(0.120, 2049, 100), pdu(0.121, 2049, 101)]
-    r = ns1(clean, 1)
+    r = ns1(clean(2049), 1)
     assert r.returncode == 0 and "PASS | NS-1 UE 0 (node 2049) | stranding events 0" in r.stdout, r.stdout
-    cut = [sdu(0.100, 2049, 100), pdu(0.101, 2049, 52), sdu(0.120, 2049, 100), pdu(0.121, 2049, 54), pdu(0.121, 2049, 101)]
-    r = ns1(cut, 1)
+    r = ns1(cut(2049), 1)
     assert r.returncode == 1 and "stranding events 1" in r.stdout and "1 partially sent head" in r.stdout, r.stdout
     short = [sdu(0.100, 2049, 100), pdu(0.101, 2049, 52), sdu(0.1015, 2049, 100), pdu(0.102, 2049, 54), pdu(0.102, 2049, 101)]
     assert ns1(short, 1).returncode == 0
-    end = [sdu(0.100, 2049, 100), pdu(0.101, 2049, 52)]
-    r = ns1(end, 1)
+    r = ns1([sdu(0.100, 2049, 100), pdu(0.101, 2049, 52)], 1)
     assert r.returncode == 0 and "1 left at the end" in r.stdout, r.stdout
 
 
-@test("NS-1 scope (accepted Addendum 1): loaded UEs reported, never gated; a sym run (every UE loaded) NOT APPLICABLE "
-      "(exit 4); a gated UE without evidence NOT EVALUATED (exit 3); UE mapping by ascending MacNodeId")
+@test("NS-1 UE identity is the AUTHORITATIVE node map (.sca par macNodeId, the accepted m2s72_runs.pars), never the "
+      "order of logged entities: UE 0 absent while UE 1 present keeps UE 1's identity (UE 0 NOT EVALUATED); a missing "
+      "unloaded UE is NOT EVALUATED; non-ascending node ids map correctly")
 def _():
-    cut = lambda node: [sdu(0.100, node, 100), pdu(0.101, node, 52), sdu(0.120, node, 100), pdu(0.121, node, 54),   # noqa: E731
-                        pdu(0.121, node, 101)]
-    clean = lambda node: [sdu(0.100, node, 100), pdu(0.101, node, 101)]                                             # noqa: E731
+    r = ns1(cut(2050), 2)                                 # only UE 1 logs: it must stay UE 1 (a sorted-order map made it UE 0)
+    assert r.returncode == 1 and "NOT EVALUATED | NS-1 UE 0 (node 2049)" in r.stdout and "FAIL | NS-1 UE 1 (node 2050)" in r.stdout, r.stdout
+    r = ns1(clean(2050), 2)
+    assert r.returncode == 3 and "NOT EVALUATED | NS-1 UE 0 (node 2049)" in r.stdout and "PASS | NS-1 UE 1 (node 2050)" in r.stdout, r.stdout
+    r = ns1(clean(2049), 3)                               # UE 1 and UE 2 (unloaded) silent
+    assert r.returncode == 3 and r.stdout.count("NOT EVALUATED | NS-1 UE") == 2, r.stdout
+    r = ns1(cut(2049) + clean(2077), 2, nodes={0: 2077, 1: 2049})
+    assert r.returncode == 1 and "PASS | NS-1 UE 0 (node 2077)" in r.stdout and "FAIL | NS-1 UE 1 (node 2049)" in r.stdout, r.stdout
+
+
+@test("NS-1 loaded / unloaded classification follows the UE index despite sparse logs: loaded UE 0 silent -> INFO and "
+      "UE 1 gated; loaded UE 0 with backlog-like events -> INFO while gated UE 1 PASS; a cut on the loaded UE never gates; "
+      "a sym run (every UE loaded) NOT APPLICABLE (exit 4)")
+def _():
+    r = ns1(cut(2050), 2, "0")                            # UE 0 loaded and silent; UE 1 unloaded with a cut
+    assert r.returncode == 1 and "INFO | NS-1 UE 0 (node 2049, loaded)" in r.stdout and "FAIL | NS-1 UE 1 (node 2050)" in r.stdout, r.stdout
     r = ns1(cut(2049) + clean(2050), 2, "0")
-    assert r.returncode == 0 and r.stdout.startswith("INFO | NS-1 UE 0 (node 2049, loaded") and "PASS | NS-1 UE 1 (node 2050)" in r.stdout, r.stdout
-    r = ns1(cut(2050) + clean(2049), 2, "0")
-    assert r.returncode == 1 and "FAIL | NS-1 UE 1 (node 2050)" in r.stdout, r.stdout
+    assert r.returncode == 0 and "INFO | NS-1 UE 0 (node 2049, loaded: reported, not gated)" in r.stdout and "PASS | NS-1 UE 1" in r.stdout, r.stdout
+    r = ns1(clean(2049), 2, "1")                           # loaded UE 1 silent: INFO, never NOT EVALUATED
+    assert r.returncode == 0 and "INFO | NS-1 UE 1 (node 2050, loaded)" in r.stdout, r.stdout
     r = ns1(cut(2049), 2, "0,1")
     assert r.returncode == 4 and "NOT APPLICABLE" in r.stdout, r.stdout
-    r = ns1(clean(2049), 2, "none")
-    assert r.returncode == 3 and "NOT EVALUATED | NS-1 UE 1" in r.stdout, r.stdout
-    r = ns1(clean(2049), 2, "1")
-    assert r.returncode == 0 and "INFO | NS-1 UE 1" in r.stdout, r.stdout
+
+
+@test("NS-1 refuses (exit 2, no verdict) a missing or inconsistent node map: UE without a node id; non-integer id; duplicate "
+      "ids; an id recorded for a UE index >= numUe; a logged entity of no mapped UE; a JSON record without .sca provenance; "
+      "a map file of another kind; even when the run would be NOT APPLICABLE")
+def _():
+    bad = [({0: 2049}, 2, "no integer NR MAC node id for ue[1]"), ({0: 2049, 1: "x"}, 2, "no integer NR MAC node id for ue[1]"),
+           ({0: 2049, 1: 2049}, 2, "duplicate NR MAC node ids"), ({0: 2049, 1: 2050, 2: 2051}, 2, "inconsistent mapping")]
+    for nodes, n, needle in bad:
+        r = ns1(clean(2049), n, nodes=nodes)
+        assert r.returncode == 2 and needle in r.stdout and "NS-1 per-UE" not in r.stdout, (nodes, r.stdout)
+    r = ns1(clean(2049) + clean(2099), 2)
+    assert r.returncode == 2 and "belong to no UE of the node map" in r.stdout, r.stdout
+    r = ns1(clean(2049), 2, "0,1", nodes={0: 2049})
+    assert r.returncode == 2 and "NOT APPLICABLE" not in r.stdout, r.stdout
+    d = tempfile.mkdtemp()
+    try:
+        import json
+        for i, (obj, needle) in enumerate((({"node_ids": {"0": 2049}}, "with .sca provenance"),
+                                           ({"node_ids": {"0": 2049}, "sources": {"sca": "x"}}, "with .sca provenance"),
+                                           ({"node_ids": {"a": 2049}, "sources": {"sca": "x", "sca_sha256": "y"}}, "not an integer"))):
+            mp = os.path.join(d, f"m{i}.json")
+            json.dump(obj, open(mp, "w"))
+            r = ns1(clean(2049), 1, mapfile=mp)
+            assert r.returncode == 2 and needle in r.stdout, (obj, r.stdout)
+        other = os.path.join(d, "map.txt")
+        open(other, "w").write("0 2049\n")
+        r = ns1(clean(2049), 1, mapfile=other)
+        assert r.returncode == 2 and "must be the run's .sca" in r.stdout, r.stdout
+    finally:
+        shutil.rmtree(d)
 
 
 @test("NS-1 negative controls: the #311 injection (--mutate) turns a passing run into a FAIL on a gated UE; refusals "
-      "(exit 2): more entities than UEs, a PDU with no SDU to send, a loaded UE outside 0..N-1, malformed arguments")
+      "(exit 2): a PDU with no SDU to send, a loaded UE outside 0..N-1, malformed arguments")
 def _():
-    base = [sdu(0.100, 2049, 100), pdu(0.101, 2049, 101), sdu(0.120, 2049, 100), pdu(0.121, 2049, 101)]
-    assert ns1(base, 1).returncode == 0
-    r = ns1(base, 1, "none", "--mutate")
+    assert ns1(clean(2049), 1).returncode == 0
+    r = ns1(clean(2049), 1, "none", "--mutate")
     assert r.returncode == 1 and "partially sent head" in r.stdout and "(mutated)" in r.stdout, r.stdout
-    r = ns1(base + [sdu(0.1, 2050, 10), pdu(0.101, 2050, 11)], 1)
-    assert r.returncode == 2 and "2 DL DRB-1 entities" in r.stdout, r.stdout
     r = ns1([pdu(0.101, 2049, 101)], 1)
     assert r.returncode == 2 and "empty replayed queue" in r.stdout, r.stdout
-    r = ns1(base, 1, "3")
+    r = ns1(clean(2049), 1, "3")
     assert r.returncode == 2 and "outside" in r.stdout, r.stdout
-    for args in (("ns1",), ("ns1", "x.log.gz", "0", "none"), ("ns1", "x.log.gz", "1", "0;1"), ("other", "x", "1", "none")):
+    for args in (("ns1",), ("ns1", "x.log.gz", "x.sca", "0", "none"), ("ns1", "x.log.gz", "x.sca", "1", "0;1"),
+                 ("ns1", "x.log.gz", "1", "none"), ("other", "x", "y", "1", "none")):
         assert run(os.path.join(HERE, "m2s72_strand.py"), *args, cwd=HERE).returncode == 2, args
 
 
-@test("NS-1 on the committed GENUINE 1.8.1 log (fixture a2v1-first-chain, one0 N = 2, UE 0 loaded; not an E1 run): "
-      "the unloaded UE 1 PASS with 0 events; the loaded UE 0 reported (4 events, all whole-SDU backlog, 0 partial head); "
-      "the #311 injection FAILs UE 1; the record holds exactly these outcomes")
+@test("NS-1 on the committed GENUINE 1.8.1 log (fixture a2v1-first-chain, one0 N = 2, UE 0 loaded; not an E1 run), with "
+      "the node map from the fixture's committed metadata (node_ids extracted from the run's .sca): the unloaded UE 1 PASS "
+      "with 0 events; the loaded UE 0 reported (4 events, all whole-SDU backlog); the #311 injection FAILs UE 1; recorded")
 def _():
-    r = run(os.path.join(HERE, "m2s72_strand.py"), "ns1", FIX, "2", "0", cwd=HERE)
+    meta = os.path.join(HERE, "fixtures", "a2v1-first-chain.meta.json")
+    r = run(os.path.join(HERE, "m2s72_strand.py"), "ns1", FIX, meta, "2", "0", cwd=HERE)
     assert r.returncode == 0 and "PASS | NS-1 UE 1 (node 2050) | stranding events 0" in r.stdout, r.stdout
     assert "INFO | NS-1 UE 0 (node 2049, loaded" in r.stdout and "4 whole-SDU backlog, 0 partially sent head" in r.stdout
-    r = run(os.path.join(HERE, "m2s72_strand.py"), "ns1", FIX, "2", "0", "--mutate", cwd=HERE)
+    r = run(os.path.join(HERE, "m2s72_strand.py"), "ns1", FIX, meta, "2", "0", "--mutate", cwd=HERE)
     assert r.returncode == 1 and "FAIL | NS-1 UE 1 (node 2050) | stranding events 1" in r.stdout, r.stdout
     t = open(os.path.join(REC, "ns1-fixture.txt")).read()
     assert t.count("NS-1 per-UE no-stranding: PASS\n") == 1 and "NS-1 per-UE no-stranding: FAIL (mutated)" in t
-    assert "/tmp/" not in t and "/home/" not in t and "/root" not in t
+    assert "a2v1-first-chain.meta.json" in t and "/tmp/" not in t and "/home/" not in t and "/root" not in t
+
+
+@test(f"A4a evidence preserved: the A4a records are byte-identical to the merged A4a ({BASE_COMMIT}); the A4b E3v "
+      "regression records are for the committed m2s72s5e.ini, cite the A4a baseline, and repeat its outcome lines exactly")
+def _():
+    a4a = os.path.join(M2, "results", "M2-S7.2a-a4a")
+    for name, reg in (("verify-e3v.txt", "e3v-regression-verify.txt"), ("e3v-tt-only-differences.txt", "e3v-regression-twins.txt")):
+        old = subprocess.run(["git", "-C", NASCTIME, "show", f"{BASE_COMMIT}:simulations/m2/results/M2-S7.2a-a4a/{name}"],
+                             capture_output=True, text=True).stdout
+        cur = open(os.path.join(a4a, name)).read()
+        assert old and cur == old, f"{name} differs from the merged A4a record"
+        r = open(os.path.join(REC, reg)).read()
+        assert f"m2s72s5e.ini sha256 {sha(os.path.join(M2, 'm2s72s5e.ini'))}" in r and f"results/M2-S7.2a-a4a/{name}" in r
+        assert "A4a baseline: m2s72s5e.ini sha256 107e418f4179109bfe29be132c7c90d5b567acb5bbd0e9108bc8555356f5718f" in r
+        cut_ = lambda x: x.splitlines()[next(i for i, l in enumerate(x.splitlines()) if l.startswith("# stack:")) + 1:]   # noqa: E731
+        assert cut_(cur) == cut_(r) and cut_(r), reg
 
 
 @test("boundaries: the A4b code writes no accepted file, runs no simulator except opp_run -q runconfig (generator "
@@ -307,7 +382,7 @@ def _():
     st = open(os.path.join(HERE, "m2s72_strand.py")).read()
     for fn in ("translate(", "flatten(", "load_mixin(", "mixin_n(", "mixin_d4(", "load_spec(", "qde_sections("):
         assert f"G.{fn}" not in gen and f"S5.{fn}" not in gen, fn
-    assert "subprocess" not in st and "open(" not in st.replace("op(path", "") .replace('open if path', '')
+    assert "subprocess" not in st and not re.search(r"""open\([^)]*['"][wax]""", st), "m2s72_strand.py must only read"
     for t in (gen, st):
         assert "S5N_ADAPTER_VALIDATED" not in t and "fgo_registry" not in t and "expect/" not in t
     keys = {k.strip() for k in re.findall(r"^([^#\[\n][^=\n]*?)\s*=", open(os.path.join(M2, "m2s72s5e.ini")).read(), re.M)}

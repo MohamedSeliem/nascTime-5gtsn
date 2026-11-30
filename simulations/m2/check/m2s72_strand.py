@@ -13,11 +13,18 @@ Inputs: the run's gNB MAC / RLC log (run-<cfg>.log.gz, the M2S72-MACLOG mixin: t
 "RlcUmTxEntity::handleSdu - Received SDU from upper layer, size N" and "NrRlcUmTxEntity::rlcPduMake - send PDU size
 N to lower layer", the accepted m2s72_maclog patterns R_RLC_SDU / R_RLC_PDU). Read only; no simulation.
 
-    m2s72_strand.py ns1 <run log .log.gz> <numUe> <loaded UEs: comma-separated | none> [--mutate]
+    m2s72_strand.py ns1 <run log .log.gz> <node map> <numUe> <loaded UEs: comma-separated | none> [--mutate]
 
-UE mapping: UE k = the k-th DL DRB-1 TX entity in ascending MacNodeId (Simu5G assigns UE ids in module order; checked
-on the 1.8.1 fixture). An expected UE without such an entity is NOT EVALUATED for that UE (no traffic seen), never a
-PASS of the row.
+UE identity (A4b-R1): UE k's gNB DL DRB-1 entity is rlc-um-<n_k>-1.tx, where n_k is UE k's NR MAC node id taken from an
+AUTHORITATIVE record, never from which entities happen to appear in the log:
+  <node map> = the run's .sca: the line "par M2S72Bridge.ue[k].cellularNic.nrMac macNodeId <n_k>", read with the
+               accepted m2s72_runs.pars() (the source Run72.node_id uses); or
+               a JSON record {"node_ids": {"k": n_k, ...}, "sources": {"sca": ..., "sca_sha256": ...}} whose node ids
+               were extracted from a recorded .sca (the committed fixture metadata, m2s72_a21_fixture.node_ids()).
+Refused (exit 2, no verdict): a missing or non-integer node id for any UE 0..numUe-1; duplicate node ids; a node id
+recorded for a UE index >= numUe; a JSON record without its .sca provenance; a DL DRB-1 entity in the log whose node
+id belongs to no UE of the map. A UE with no entity in the log (no RLC activity) is NOT EVALUATED if gated and INFO if
+loaded; it never shifts another UE's identity.
 
 Scope: the ACCEPTED rule's own scope (M2-R181 predictions, Addendum 1). The stranding criterion is evidence only under
 light load: with configured load the DRB-1 entity legitimately waits while other connections are served, and with
@@ -149,24 +156,71 @@ def read_entities(path):
     return ent
 
 
-def ns1(path, n_ue, loaded=(), mutate=False):
+UE_PAR = re.compile(r"M2S72Bridge\.ue\[(\d+)\]\.cellularNic\.nrMac$")
+
+
+def node_map(path, n_ue):
+    """{k: MacNodeId} for k = 0 .. n_ue - 1 from an authoritative record (the run's .sca, or a fixture meta JSON with
+    .sca provenance); EvalError if it cannot be established exactly"""
+    raw = {}
+    if path.endswith(".sca"):
+        import m2s72_runs as R                       # accepted reader (Run72.node_id uses the same par lines)
+        for (mod, par), v in R.pars(path).items():
+            m = UE_PAR.fullmatch(mod)
+            if m and par == "macNodeId":
+                raw[int(m.group(1))] = v.strip()
+    elif path.endswith(".json"):
+        import json
+        try:
+            d = json.load(open(path))
+        except ValueError as ex:
+            raise EvalError(f"{path}: not JSON ({ex})")
+        src = d.get("sources") if isinstance(d, dict) else None
+        if not isinstance(d, dict) or not isinstance(d.get("node_ids"), dict) or not isinstance(src, dict) \
+                or not src.get("sca") or not src.get("sca_sha256"):
+            raise EvalError(f"{path}: not a node-id record with .sca provenance (node_ids, sources.sca, sources.sca_sha256)")
+        for k, v in d["node_ids"].items():
+            if not str(k).isdigit():
+                raise EvalError(f"{path}: UE index {k!r} is not an integer")
+            raw[int(k)] = str(v)
+    else:
+        raise EvalError(f"{path}: the node map must be the run's .sca or a .json node-id record")
+    extra = sorted(k for k in raw if k >= n_ue)
+    if extra:
+        raise EvalError(f"{path}: node ids recorded for UE {extra} but numUe is {n_ue} (inconsistent mapping)")
+    out = {}
+    for k in range(n_ue):
+        v = raw.get(k)
+        if v is None or not re.fullmatch(r"\d+", v):
+            raise EvalError(f"{path}: no integer NR MAC node id for ue[{k}] ({v!r}); the UE mapping cannot be established")
+        out[k] = int(v)
+    if len(set(out.values())) != n_ue:
+        raise EvalError(f"{path}: duplicate NR MAC node ids {out}")
+    return out
+
+
+def ns1(path, n_ue, loaded=(), mutate=False, nodes_of=None):
     if any(not 0 <= k < n_ue for k in loaded):
         raise EvalError(f"loaded UEs {sorted(loaded)} outside 0..{n_ue - 1}")
+    if nodes_of is None or sorted(nodes_of) != list(range(n_ue)):
+        raise EvalError("no authoritative UE -> node map for every UE 0..numUe-1")
     ent = read_entities(path)
-    nodes = sorted(ent)
-    if len(nodes) > n_ue:
-        raise EvalError(f"{len(nodes)} DL DRB-1 entities {nodes} for numUe {n_ue}")
+    stray = sorted(set(ent) - set(nodes_of.values()))
+    if stray:
+        raise EvalError(f"DL DRB-1 entities of nodes {stray} belong to no UE of the node map {nodes_of}")
     rows, bad, ne = [], 0, 0
     mutated = False
     for k in range(n_ue):
         gated = k not in loaded
-        if k >= len(nodes):
-            rows.append(f"{'NOT EVALUATED' if gated else 'INFO'} | NS-1 UE {k} | no DL DRB-1 RLC TX entity in the log")
+        node = nodes_of[k]
+        if node not in ent:
+            rows.append(f"{'NOT EVALUATED' if gated else 'INFO'} | NS-1 UE {k} (node {node}{'' if gated else ', loaded'}) | "
+                        f"no DL DRB-1 RLC TX activity in the log")
             ne += gated
             continue
-        sdus, pdus = (sorted(x) for x in ent[nodes[k]])
+        sdus, pdus = (sorted(x) for x in ent[node])
         if not pdus:
-            rows.append(f"{'NOT EVALUATED' if gated else 'INFO'} | NS-1 UE {k} (node {nodes[k]}) | {len(sdus)} SDUs, no PDU sent")
+            rows.append(f"{'NOT EVALUATED' if gated else 'INFO'} | NS-1 UE {k} (node {node}) | {len(sdus)} SDUs, no PDU sent")
             ne += gated
             continue
         if mutate and gated and not mutated:
@@ -174,7 +228,7 @@ def ns1(path, n_ue, loaded=(), mutate=False):
         try:
             done, left, after = replay(sdus, pdus)
         except ValueError as ex:
-            raise EvalError(f"UE {k} (node {nodes[k]}): {ex}")
+            raise EvalError(f"UE {k} (node {node}): {ex}")
         st = stranding(after)
         waits = [t_last - a for a, _, t_last in done]
         wmax = max(waits) if waits else 0.0
@@ -183,7 +237,7 @@ def ns1(path, n_ue, loaded=(), mutate=False):
         st_text = (f"stranding events {len(st)}" + (f" {st[:3]}" if st else "")
                    + (f" (residuals: {len(st) - partial} whole-SDU backlog, {partial} partially sent head)" if st else ""))
         verdict = ("PASS" if not st else "FAIL") if gated else "INFO"
-        rows.append(f"{verdict} | NS-1 UE {k} (node {nodes[k]}{'' if gated else ', loaded: reported, not gated'}) | {st_text}; "
+        rows.append(f"{verdict} | NS-1 UE {k} (node {node}{'' if gated else ', loaded: reported, not gated'}) | {st_text}; "
                     f"{len(sdus)} SDUs, {len(pdus)} PDUs, {len(done)} completed, {len(left)} left at the end; max gNB wait "
                     f"{wmax * 1e3:.3f} ms (reported, not a gate)")
         bad += bool(st) and gated
@@ -194,19 +248,25 @@ def main(argv):
     a = argv[1:]
     mutate = "--mutate" in a
     a = [x for x in a if x != "--mutate"]
-    if len(a) != 4 or a[0] != "ns1" or not a[2].isdigit() or int(a[2]) < 1 or \
-            not re.fullmatch(r"none|\d+(,\d+)*", a[3]):
+    if len(a) != 5 or a[0] != "ns1" or not a[3].isdigit() or int(a[3]) < 1 or \
+            not re.fullmatch(r"none|\d+(,\d+)*", a[4]):
         print(__doc__)
         return 2
-    loaded = set() if a[3] == "none" else {int(x) for x in a[3].split(",")}
-    if any(not 0 <= k < int(a[2]) for k in loaded):
-        print(f"EVALUATION ERROR EvalError: loaded UEs {sorted(loaded)} outside 0..{int(a[2]) - 1}")
+    n = int(a[3])
+    loaded = set() if a[4] == "none" else {int(x) for x in a[4].split(",")}
+    if any(not 0 <= k < n for k in loaded):
+        print(f"EVALUATION ERROR EvalError: loaded UEs {sorted(loaded)} outside 0..{n - 1}")
         return 2
-    if len(loaded) >= int(a[2]):
+    try:
+        nodes_of = node_map(a[2], n)            # refused before any verdict, NOT APPLICABLE included
+    except (EvalError, OSError) as ex:
+        print(f"EVALUATION ERROR {type(ex).__name__}: {ex}")
+        return 2
+    if len(loaded) >= n:
         print(f"NS-1 per-UE no-stranding: NOT APPLICABLE (every UE carries load: {sorted(loaded)}; Addendum 1 scope)")
         return 4
     try:
-        rows, bad, ne = ns1(a[1], int(a[2]), loaded, mutate)
+        rows, bad, ne = ns1(a[1], n, loaded, mutate, nodes_of)
     except (EvalError, OSError) as ex:
         print(f"EVALUATION ERROR {type(ex).__name__}: {ex}")
         return 2

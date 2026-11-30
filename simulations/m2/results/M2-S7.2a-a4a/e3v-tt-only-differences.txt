@@ -1,5 +1,5 @@
 # tools/m2s72s5e_gen.py twins: every effective difference of each E3v combined configuration from its TT-only twin (opp_run -q runconfig; no simulation)
-# stack: OMNeT++ Version: 6.5.0 / INET 4.7.0 / Simu5G 1.8.1 (unmodified, 7477d266); m2s72s5e.ini sha256 62dcd602d6eaf3d06e5dbccf1d4c05c5ae16f018ed054960abb64cf0bc8644f3
+# stack: OMNeT++ Version: 6.5.0 / INET 4.7.0 / Simu5G 1.8.1 (unmodified, 7477d266); m2s72s5e.ini sha256 107e418f4179109bfe29be132c7c90d5b567acb5bbd0e9108bc8555356f5718f
 == M2S72-E3v-q0-n2 vs M2S72-B-q0-Eall-n2 (TT-only twin): 20 effective entries differ
   [HARQ16] *.gnb1.cellularNic.mac.harqProcesses
       combined '16' | TT-only None | path-only twin '16'
