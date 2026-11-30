@@ -23,7 +23,8 @@ implements the two independently specified mechanisms, with every per-fault inpu
            scalars of every other module) must be identical: no tolerance. The excluded and the remaining scope are
            reported, and the comparison is REFUSED (exit 2) unless a meaningful unaffected comparison remains
            (GATE_SPEC S-1 ... S-4: every affected path names something recorded; PCAP, log, vector and scalar content
-           remain compared; at least one complete slave chain ue[k] / dsTt[k] / talker[k] lies outside the set).
+           remain compared; at least one slave chain ue[k] / dsTt[k] / talker[k] recorded completely (a PCAP of each
+           member) in both runs lies outside the set).
            These are generic sufficiency conditions, not fault-specific affected sets.
 
 Scientific boundary: AR here is the accepted I-5 rule, input / term consistency. It is not a complete shared-resource
@@ -188,7 +189,8 @@ def run_eval(runs, cfg, rep, clocks=None):
 SLAVE_KINDS = ("ue", "dsTt", "talker")       # the per-slave chain of M2S72Bridge (UE k, DS-TT k, slave k)
 GATE_SPEC = ("S-1 every declared affected path names at least one recorded module or file; "
              "S-2 at least one PCAP and one log file compared; S-3 at least one vector and one scalar item compared; "
-             "S-4 at least one complete slave chain (ue[k], dsTt[k], talker[k]) outside the affected set compared")
+             "S-4 at least one complete slave chain outside the affected set compared: for one k, ue[k], dsTt[k] and "
+             "talker[k] each have a recorded PCAP in BOTH runs and none of them is touched by the affected set")
 
 
 class Refused(Exception):
@@ -243,9 +245,11 @@ def outside_scope(ref, run, affected):
     that the remaining scope cannot support (GATE_SPEC S-1 ... S-4). Generic: no fault-specific set is assumed."""
     inset = affected_pred(affected)
     files = {}
+    per_run = {}
     for sub in ("pcap", "m2log"):
         d_ref, d_run = (ref.pdir, run.pdir) if sub == "pcap" else (ref.ldir, run.ldir)
-        files[sub] = sorted(set(os.listdir(d_ref)) | set(os.listdir(d_run)))
+        per_run[sub] = (set(os.listdir(d_ref)), set(os.listdir(d_run)))
+        files[sub] = sorted(per_run[sub][0] | per_run[sub][1])
     vec_mods = sorted({m for p in (ref.vec_path, run.vec_path) for (m, _) in RR.read_vectors(p)})
     nvec = {}
     for p in (ref.vec_path, run.vec_path):
@@ -272,8 +276,20 @@ def outside_scope(ref, run, affected):
     def chain_touched(k):
         cr = [f"{R.NET}.{kind}[{k}]" for kind in SLAVE_KINDS]
         return any(a == r or a.startswith(r + ".") or r.startswith(a + ".") for a in roots for r in cr)
-    sc["slave_chains"] = {"present": idx, "unaffected_compared": [k for k in idx if not chain_touched(k)
-                                                                   and any(f.startswith(f"{R.NET}.dsTt[{k}].") for f in sc["pcap"]["compared"])]}
+    def chain_gaps(k):
+        """the members of chain k without a recorded PCAP in each run ([] = recorded completely in both runs)"""
+        gaps = []
+        for side, names in zip(("reference", "compared"), per_run["pcap"]):
+            for kind in SLAVE_KINDS:
+                if not any(f.startswith(f"{R.NET}.{kind}[{k}].") and f.endswith(".pcapng") for f in names):
+                    gaps.append(f"{kind}[{k}] ({side})")
+        return gaps
+    gaps = {k: chain_gaps(k) for k in idx}
+    sc["slave_chains"] = {"present": idx,
+                          "complete_in_both": [k for k in idx if not gaps[k]],
+                          "incomplete": {str(k): g for k, g in gaps.items() if g},
+                          "touched": [k for k in idx if chain_touched(k)],
+                          "unaffected_compared": [k for k in idx if not gaps[k] and not chain_touched(k)]}
     why = []
     if unknown:
         why.append(f"S-1: affected path(s) {unknown} name no recorded module or file")
@@ -282,7 +298,9 @@ def outside_scope(ref, run, affected):
     if not sc["vectors"]["compared"] or not sc["scalar_items"]["compared"]:
         why.append(f"S-3: {sc['vectors']['compared']} vectors and {sc['scalar_items']['compared']} scalar items remain compared")
     if not sc["slave_chains"]["unaffected_compared"]:
-        why.append(f"S-4: no complete slave chain outside the affected set (present {idx})")
+        why.append(f"S-4: no complete slave chain outside the affected set (indices present {idx}; complete in both "
+                   f"runs {sc['slave_chains']['complete_in_both']}; touched {sc['slave_chains']['touched']}; "
+                   f"incomplete {sc['slave_chains']['incomplete']})")
     sc["sufficient"] = not why
     sc["refusal"] = why
     if why:

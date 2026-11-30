@@ -328,7 +328,8 @@ def _():
         assert sorted(sc["pcap"]["excluded"]) == sorted(f"{NET}.{k}[1].pcapRecorder[0].pcapng" for k in ("ue", "dsTt", "talker"))
         assert len(sc["pcap"]["compared"]) == 8 and len(sc["m2log"]["excluded"]) == 3 and sc["m2log"]["compared"] == 8
         assert sc["vectors"] == {"compared": 2, "excluded": 1} and sc["scalar_items"] == {"compared": 3, "excluded": 1}
-        assert sc["slave_chains"] == {"present": [0, 1, 10], "unaffected_compared": [0, 10]}
+        assert sc["slave_chains"] == {"present": [0, 1, 10], "complete_in_both": [0, 1, 10], "incomplete": {},
+                                      "touched": [1], "unaffected_compared": [0, 10]}
         assert "unaffected slave chains compared [0, 10]" in S6.scope_text(sc)
     finally:
         shutil.rmtree(tmp)
@@ -357,6 +358,40 @@ def _():
                 ",".join(broad["S-4"]), "--out", os.path.join(tmp, "rec"))
         assert r.returncode == 2 and r.stdout.startswith("REFUSED") and "S-4" in r.stdout, r.stdout
         assert not os.path.exists(os.path.join(tmp, "rec")) and "VERDICT" not in r.stdout
+    finally:
+        shutil.rmtree(tmp)
+
+
+@test("S-4 completeness: an unaffected DS-TT PCAP alone is not a complete chain: with the ue[k] or talker[k] PCAP absent "
+      "from either run, chain k does not satisfy S-4 (REFUSED when no other chain remains); restoring it satisfies S-4")
+def _():
+    for kind in ("ue", "talker"):
+        for side in ("ref", "ev"):
+            tmp, ref, ev = pair()
+            try:
+                victim = {"ref": ref, "ev": ev}[side]
+                os.remove(os.path.join(victim.pdir, f"{NET}.{kind}[0].pcapRecorder[0].pcapng"))
+                assert os.path.exists(os.path.join(ev.pdir, f"{NET}.dsTt[0].pcapRecorder[0].pcapng"))
+                sc = S6.outside_scope(ref, ev, ["dsTt[1]"])          # chain 10 still complete
+                gap = f"{kind}[0] ({'reference' if side == 'ref' else 'compared'})"
+                assert sc["slave_chains"]["unaffected_compared"] == [10], sc["slave_chains"]
+                assert sc["slave_chains"]["incomplete"] == {"0": [gap]}, sc["slave_chains"]
+                try:                                                 # chain 0 is the only untouched one: refused
+                    S6.outside_scope(ref, ev, ["dsTt[1]", "dsTt[10]"])
+                    raise AssertionError(f"{kind} absent in {side}: S-4 satisfied by a DS-TT PCAP alone")
+                except S6.Refused as ex:
+                    assert "S-4" in str(ex) and gap in str(ex), str(ex)
+                open(os.path.join(victim.pdir, f"{NET}.{kind}[0].pcapRecorder[0].pcapng"), "wb").write(b"\x0a\x0b" * 64)
+                assert S6.outside_scope(ref, ev, ["dsTt[1]", "dsTt[10]"])["slave_chains"]["unaffected_compared"] == [0]
+            finally:
+                shutil.rmtree(tmp)
+    tmp, ref, ev = pair()                                            # both absent, in both runs; CLI exit 2
+    try:
+        for r_ in (ref, ev):
+            for kind in ("ue", "talker"):
+                os.remove(os.path.join(r_.pdir, f"{NET}.{kind}[0].pcapRecorder[0].pcapng"))
+        r = cli("outside", os.path.join(tmp, "ref"), "CFG-REF", os.path.join(tmp, "ev"), "CFG-EV", "0", "dsTt[1],dsTt[10]")
+        assert r.returncode == 2 and r.stdout.startswith("REFUSED") and "S-4" in r.stdout, r.stdout
     finally:
         shutil.rmtree(tmp)
 
