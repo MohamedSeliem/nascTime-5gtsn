@@ -41,9 +41,40 @@ UNCHANGED = ["simulations/m2/m2s72.ini", "simulations/m2/m2s72s5.ini", "simulati
              "simulations/m2/check/m2s72_strand.py", "simulations/m2/check/m2s72_mg2.py",
              "simulations/m2/check/m2s72_fgo_registry.json", "simulations/m2/check/expect",
              "simulations/m2/check/fixtures", "simulations/m2/m2s72.sh", "simulations/m2/m2s72s5.sh",
-             "simulations/m2/m2s72s5n.sh", "simulations/m2/m2s72a2v1.sh", "simulations/m1/check/check_v181.py",
+             "simulations/m2/m2s72a2v1.sh", "simulations/m1/check/check_v181.py",
              "simulations/m2/results/M2-S7.2a-a4a", "simulations/m2/results/M2-S7.2a-a4b", "src", ".github"]
 RESULTS = []
+
+# A6 (decision A6-D2, B2 C7-6): m2s72s5n.sh and m2s72_e0vn_batch.py are extended by A6. They must be unchanged up to the
+# A6 base, and A6 may only ADD lines apart from exactly these replaced ones (the A3 suite keeps every existing mode green).
+A6_BASE = "78eb48c"
+A6_EXTENDED = {
+    "simulations/m2/m2s72s5n.sh": {
+        '[ -n "$MODE" ] || die "usage: m2s72s5n.sh plan <h16|h5> | e0vn <h16|h5> | select | release <stage>"',
+        'if [ "$MODE" = e0vn ] || [ "$MODE" = select ]; then',
+        '  dmsg=$("${BAT[@]}" decisions "$S5_E0VN_DECISIONS" "$( [ "$MODE" = select ] && echo select || echo "$SEG")") '
+        '|| die "decision record refused: $dmsg"'},
+    "simulations/m2/check/m2s72_e0vn_batch.py": {
+        '    if segment not in ("h16", "h5", "select"):', "def authorize(record, sig, allowed):",
+        '    statement and the signer key fingerprint"""',
+        '        r = subprocess.run([kg, "-Y", "verify", "-f", allowed, "-I", AUTH_PRINCIPAL, "-n", AUTH_NAMESPACE, "-s", sig],',
+        '        raise Refused(f"the signature does not verify for {AUTH_PRINCIPAL} / {AUTH_NAMESPACE}: "'},
+}
+
+
+def a6_extension_problems(base, files):
+    """[] iff every file is byte-identical between base and A6_BASE, and A6_BASE -> working tree removes exactly the
+    declared lines (everything else that existed is kept; only additions)"""
+    probs = []
+    for rel in files:
+        d = subprocess.run(["git", "-C", NASCTIME, "diff", "--name-only", base, A6_BASE, "--", rel], capture_output=True, text=True)
+        if d.returncode != 0 or d.stdout.strip():
+            probs.append(f"{rel} changed between {base} and {A6_BASE}")
+        diff = subprocess.run(["git", "-C", NASCTIME, "diff", "-U0", A6_BASE, "--", rel], capture_output=True, text=True).stdout
+        removed = {ln[1:] for ln in diff.splitlines() if ln.startswith("-") and not ln.startswith("---")}
+        if removed != A6_EXTENDED[rel]:
+            probs.append(f"{rel}: lines removed or changed beyond the declared A6 replacements: {sorted(removed ^ A6_EXTENDED[rel])[:3]}")
+    return probs
 
 
 def test(name):
@@ -475,6 +506,8 @@ def _():
     r = subprocess.run(["git", "-C", NASCTIME, "diff", "--name-only", "--diff-filter=MDRTCU", BASE_COMMIT, "--"] + UNCHANGED,
                        capture_output=True, text=True)
     assert r.returncode == 0 and r.stdout.strip() == "", r.stdout
+    probs = a6_extension_problems(BASE_COMMIT, ['simulations/m2/m2s72s5n.sh'])
+    assert not probs, probs
 
 
 @test("boundaries: the entry starts no process except read-only git queries (provenance), writes only its fresh --out directory and temporary copies, generates "

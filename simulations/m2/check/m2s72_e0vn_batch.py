@@ -41,6 +41,31 @@ configuration set is the accepted generator's (tools/m2s72s5_gen.py matrix(), ki
         authorize + gate + S-1 / S-2 over every combination of both segments; exit 0 with f_E1 chosen, 8 when the
         selection must stop, 1 / 2 when refused
 
+A6: Stage 5 batch-spec staging (B2 IF-7 C7-1; ownership of Stages 6-9 is NOT taken here, decision A6-D1):
+    m2s72_e0vn_batch.py batch-spec <spec> <m2 dir>
+        validates a batch spec (format nasctime-m2-batch/1, below) strictly; prints "spec: OK ...", then one
+        "EVALUATOR\t<allowlisted path>" line and one "RUN\t<config>\t<seed>" line per run; exit 0 / 1 (refused)
+    m2s72_e0vn_batch.py batch-authorize <spec> <authorization record> <signature> <allowed_signers>
+        the production authorization of THIS spec: record format nasctime-m2-batch-auth/1 binding the spec's sha256,
+        its batch name and its protocol (path, sha256, approval reference), signed (ssh-keygen -Y) by the principal
+        wpa1-maintainer in the namespace nasctime-m2-batch-approval (distinct from AG-1's: no replay); exit 0 / 1
+    m2s72_e0vn_batch.py batch-gate <production|test>
+        production: exit 1 unless BATCH_GATE_APPROVAL has been set by a reviewed commit citing the maintainer's approval
+        of batch staging (at present it is NOT); test: exit 0, labelled TEST
+
+Batch spec (nasctime-m2-batch/1; every key exactly once except run; no other key; '#' comments and blank lines ignored):
+    format=nasctime-m2-batch/1           first entry
+    batch=<name>                         [A-Za-z0-9][A-Za-z0-9._-]{0,63}
+    stage=5                              Stage 5 only (A6-D1)
+    protocol=<repository-relative path>  the approved protocol document: tracked in git and unmodified
+    protocol_sha256=<64 hex>             its content
+    evaluator=s5n21                      a key of BATCH_EVALUATORS (no path is ever taken from a spec)
+    ini=m2s72s5.ini                      the evaluator's (pinned) configuration file
+    run_bytes=<integer>                  per-run raw-size estimate for the free-space rule
+    run_limit_s=<integer>                per-run wall-time limit
+    run=<config> <seed>                  1 .. 500 lines; config in the evaluator's configuration set and a [Config]
+                                         of the ini; seed in the evaluator's seeds; no duplicate
+
 Decision record (written and signed off by the maintainer; this tool only reads it):
     format=nasctime-s5-e0vn-decisions/1
     S5-2-D1=not-adopted          (the per-UE RNG isolation mixin; 'adopted' is refused: no such configurations exist)
@@ -58,6 +83,7 @@ Every key exactly once; no other key; blank lines and lines starting with '#' ar
 """
 import hashlib
 import importlib.util
+import subprocess
 import json
 import os
 import re
@@ -101,6 +127,22 @@ AUTH_NAMESPACE = "nasctime-s5-e0vn-approval"
 # approval record of AG-1 may set it (a non-empty reference string). Never set by a tool or a test.
 AUTH_GATE_APPROVAL = None
 MODES = ("production", "test")
+# A6 batch staging (P1). The allowlist is the only source of evaluators: identity pinned (PINS), its configuration
+# file, the seeds it evaluates (the WP-A1 wrapper evaluates repetition 0 only) and its configuration set.
+BATCH_FORMAT = "nasctime-m2-batch/1"
+BATCH_AUTH_FORMAT = "nasctime-m2-batch-auth/1"
+BATCH_NAMESPACE = "nasctime-m2-batch-approval"
+# None: batch staging is not approved for production. Only a reviewed commit citing the maintainer's approval may set
+# it. Never set by a tool or a test.
+BATCH_GATE_APPROVAL = None
+BATCH_MAX_RUNS = 500
+BATCH_MAX_BYTES = 10 ** 12
+BATCH_MAX_LIMIT_S = 2 * 86400
+BATCH_EVALUATORS = {
+    "s5n21": {"path": "check/check_m2s72_s5n21.py", "ini": "m2s72s5.ini", "seeds": (0,), "configs": "E0v-N"},
+}
+BATCH_SCALARS = ("batch", "stage", "protocol", "protocol_sha256", "evaluator", "ini", "run_bytes", "run_limit_s")
+BATCH_AUTH_KEYS = ("spec_sha256", "batch", "protocol", "protocol_sha256", "protocol_approval", "date")
 TSV_HEADER = "combo\tstart\tfactor\toutcome\tconfig\twrapper_rc\tdigest_sha256"
 EXIT_STOP = 8
 
@@ -224,7 +266,7 @@ def check_decisions(path, segment, environ=None):
     """the record is valid, and the environment AGREES with it; nothing is set"""
     env = os.environ if environ is None else environ
     kv = read_decisions(path)
-    if segment not in ("h16", "h5", "select"):
+    if segment not in ("h16", "h5", "select", "batch"):
         raise Refused(f"unknown segment {segment!r}")
     av = env.get("S5N_ADAPTER_VALIDATED")
     if av is None or not av.strip():
@@ -238,9 +280,9 @@ def check_decisions(path, segment, environ=None):
     return kv
 
 
-def authorize(record, sig, allowed):
+def authorize(record, sig, allowed, namespace=AUTH_NAMESPACE):
     """AG-1 signature check (form and environment are checked separately by check_decisions); returns the verifier's
-    statement and the signer key fingerprint"""
+    statement and the signer key fingerprint. namespace: AG-1's by default; the batch authorization uses its own."""
     import shutil
     import subprocess
     for p, what in ((record, "decision record"), (sig, "signature"), (allowed, "allowed_signers")):
@@ -253,10 +295,10 @@ def authorize(record, sig, allowed):
     if not kg:
         raise Refused("ssh-keygen not available: the signature cannot be verified")
     with open(record, "rb") as fh:
-        r = subprocess.run([kg, "-Y", "verify", "-f", allowed, "-I", AUTH_PRINCIPAL, "-n", AUTH_NAMESPACE, "-s", sig],
+        r = subprocess.run([kg, "-Y", "verify", "-f", allowed, "-I", AUTH_PRINCIPAL, "-n", namespace, "-s", sig],
                            stdin=fh, capture_output=True, text=True)
     if r.returncode != 0:
-        raise Refused(f"the signature does not verify for {AUTH_PRINCIPAL} / {AUTH_NAMESPACE}: "
+        raise Refused(f"the signature does not verify for {AUTH_PRINCIPAL} / {namespace}: "
                       f"{(r.stderr or r.stdout).strip()[:200]}")
     key = " ".join(w for w in lines[0].split()[1:] if not w.startswith("namespaces="))
     fp = subprocess.run([kg, "-lf", "/dev/stdin"], input=key + "\n", capture_output=True, text=True).stdout.strip()
@@ -271,6 +313,169 @@ def gate(mode):
                       f"{AUTH_PRINCIPAL}, namespace {AUTH_NAMESPACE}) is a proposal awaiting the maintainer's approval")
     return ("TEST MODE: synthetic execution; never evidence" if mode == "test"
             else f"production: AG-1 approved ({AUTH_GATE_APPROVAL})")
+
+
+# ------------------------------------------------------------------------------------- A6 batch staging -----
+NASCTIME_DIR = os.path.dirname(os.path.dirname(M2))
+
+
+def _kv_lines(path, fmt, what):
+    """strict key=value reader: (format line first, [(line no, key, value)]); refuses CR, NUL, non-UTF-8, > 1 MB"""
+    if not os.path.isfile(path):
+        raise Refused(f"{what} {path} does not exist")
+    raw = open(path, "rb").read()
+    if len(raw) > 1 << 20:
+        raise Refused(f"{what} {path}: larger than 1 MB")
+    if b"\r" in raw or b"\0" in raw:
+        raise Refused(f"{what} {path}: carriage return or NUL byte")
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        raise Refused(f"{what} {path}: not UTF-8")
+    out, first = [], None
+    for i, line in enumerate(text.split("\n"), 1):
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if "=" not in line:
+            raise Refused(f"{path}:{i}: not key=value")
+        k, v = (x.strip() for x in line.split("=", 1))
+        if first is None:
+            if (k, v) != ("format", fmt):
+                raise Refused(f"{path}: the first entry must be format={fmt}")
+            first = i
+            continue
+        out.append((i, k, v))
+    if first is None:
+        raise Refused(f"{path}: empty")
+    return out
+
+
+def _git(*args):
+    return subprocess.run(["git", "-C", NASCTIME_DIR] + list(args), capture_output=True, text=True)
+
+
+def _protocol(rel, want):
+    """a repository-relative protocol document, tracked in git and unmodified, whose sha256 is want"""
+    if not re.fullmatch(r"[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*", rel) or any(c in ("", ".", "..") for c in rel.split("/")):
+        raise Refused(f"protocol {rel!r}: a plain repository-relative path is required")
+    p = os.path.join(NASCTIME_DIR, rel)
+    if os.path.islink(p) or not os.path.isfile(p):
+        raise Refused(f"protocol {rel}: not a regular file of the repository")
+    if not re.fullmatch(r"[0-9a-f]{64}", want):
+        raise Refused("protocol_sha256: 64 lower-case hex digits required")
+    if sha256(p) != want:
+        raise Refused(f"protocol {rel}: sha256 {sha256(p)} is not the declared {want}")
+    if _git("ls-files", "--error-unmatch", "--", rel).returncode != 0:
+        raise Refused(f"protocol {rel}: not tracked in git (an approved protocol is committed)")
+    if _git("diff", "--quiet", "HEAD", "--", rel).returncode != 0:
+        raise Refused(f"protocol {rel}: differs from the committed version")
+    return p
+
+
+def _evaluator_configs(kind):
+    if kind == "E0v-N":
+        return {k for k, v in G5.matrix().items() if v[7] == "N"}
+    raise Refused(f"no configuration set {kind!r}")
+
+
+def read_batch_spec(path, m2dir):
+    """the validated spec: scalars, evaluator entry, runs [(config, seed)], sha256; every deviation refused"""
+    kv, runs, seen = {}, [], set()
+    for i, k, v in _kv_lines(path, BATCH_FORMAT, "batch spec"):
+        if k == "run":
+            w = v.split()
+            if len(w) != 2:
+                raise Refused(f"{path}:{i}: run=<config> <seed>")
+            cfg, sd = w
+            if not re.fullmatch(r"0|[1-9][0-9]{0,2}", sd):
+                raise Refused(f"{path}:{i}: seed {sd!r} is not a plain non-negative integer")
+            if (cfg, int(sd)) in seen:
+                raise Refused(f"{path}:{i}: duplicate run {cfg} {sd}")
+            seen.add((cfg, int(sd)))
+            runs.append((cfg, int(sd), i))
+            continue
+        if k not in BATCH_SCALARS:
+            raise Refused(f"{path}:{i}: unknown key {k}")
+        if k in kv:
+            raise Refused(f"{path}:{i}: duplicate key {k}")
+        kv[k] = v
+    miss = [k for k in BATCH_SCALARS if k not in kv]
+    if miss:
+        raise Refused(f"{path}: missing {miss}")
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", kv["batch"]):
+        raise Refused(f"batch {kv['batch']!r}: [A-Za-z0-9][A-Za-z0-9._-]{{0,63}}")
+    if kv["stage"] != "5":
+        raise Refused(f"stage {kv['stage']!r}: only Stage 5 batches are staged by this runner (A6-D1)")
+    ev = BATCH_EVALUATORS.get(kv["evaluator"])
+    if ev is None:
+        raise Refused(f"evaluator {kv['evaluator']!r} is not in the allowlist {sorted(BATCH_EVALUATORS)} (no path is taken "
+                      "from a spec)")
+    if kv["ini"] != ev["ini"]:
+        raise Refused(f"ini {kv['ini']!r}: the evaluator {kv['evaluator']} evaluates {ev['ini']} only")
+    for k, top in (("run_bytes", BATCH_MAX_BYTES), ("run_limit_s", BATCH_MAX_LIMIT_S)):
+        if not re.fullmatch(r"[1-9][0-9]*", kv[k]) or int(kv[k]) > top:
+            raise Refused(f"{k} {kv[k]!r}: an integer in 1 .. {top}")
+    _protocol(kv["protocol"], kv["protocol_sha256"])
+    probs = check_pins(m2dir)
+    if probs:
+        raise Refused(f"accepted identities not as pinned: {probs[:3]}")
+    epath = os.path.join(m2dir, ev["path"])
+    if sha256(epath) != PINS[ev["path"]] or sha256(os.path.join(m2dir, ev["ini"])) != PINS[ev["ini"]]:
+        raise Refused(f"evaluator {ev['path']} or {ev['ini']} is not the pinned identity")
+    if not runs:
+        raise Refused(f"{path}: no run")
+    if len(runs) > BATCH_MAX_RUNS:
+        raise Refused(f"{path}: {len(runs)} runs; at most {BATCH_MAX_RUNS}")
+    allowed = _evaluator_configs(ev["configs"])
+    sections = set(re.findall(r"^\[Config ([^\]]+)\]", open(os.path.join(m2dir, ev["ini"]), encoding="utf-8").read(), re.M))
+    for cfg, sd, i in runs:
+        if cfg not in allowed:
+            raise Refused(f"{path}:{i}: {cfg} is not in the {ev['configs']} set of evaluator {kv['evaluator']}")
+        if cfg not in sections:
+            raise Refused(f"{path}:{i}: {cfg} is not a [Config] of {ev['ini']}")
+        if sd not in ev["seeds"]:
+            raise Refused(f"{path}:{i}: seed {sd}: evaluator {kv['evaluator']} evaluates seeds {list(ev['seeds'])} only")
+    return dict(kv, runs=[(c, sd) for c, sd, _ in runs], sha256=sha256(path), evaluator_path=os.path.abspath(epath),
+                evaluator_sha256=sha256(epath))
+
+
+def read_batch_auth(path):
+    kv = {}
+    for i, k, v in _kv_lines(path, BATCH_AUTH_FORMAT, "batch authorization record"):
+        if k not in BATCH_AUTH_KEYS:
+            raise Refused(f"{path}:{i}: unknown key {k}")
+        if k in kv:
+            raise Refused(f"{path}:{i}: duplicate key {k}")
+        kv[k] = v
+    miss = [k for k in BATCH_AUTH_KEYS if k not in kv or not kv[k]]
+    if miss:
+        raise Refused(f"{path}: missing or empty {miss}")
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", kv["date"]):
+        raise Refused(f"{path}: date {kv['date']!r} is not YYYY-MM-DD")
+    return kv
+
+
+def batch_authorize(spec_path, auth, sig, allowed, m2dir):
+    """the authorization binds THIS spec (sha256), its batch name and its approved protocol; then the signature"""
+    spec = read_batch_spec(spec_path, m2dir)
+    kv = read_batch_auth(auth)
+    for k, want in (("spec_sha256", spec["sha256"]), ("batch", spec["batch"]), ("protocol", spec["protocol"]),
+                    ("protocol_sha256", spec["protocol_sha256"])):
+        if kv[k] != want:
+            raise Refused(f"authorization {k} {kv[k]!r} does not match the spec ({want!r})")
+    st, fp = authorize(auth, sig, allowed, namespace=BATCH_NAMESPACE)
+    return spec, kv, st, fp
+
+
+def batch_gate(mode):
+    if mode not in MODES:
+        raise Refused(f"mode {mode!r}: production or test")
+    if mode == "production" and not BATCH_GATE_APPROVAL:
+        raise Refused("production batch execution refused: batch staging (A6) awaits the maintainer's approval "
+                      "(BATCH_GATE_APPROVAL is not set)")
+    return ("TEST MODE: synthetic execution; never evidence" if mode == "test"
+            else f"production: batch staging approved ({BATCH_GATE_APPROVAL})")
 
 
 # ----------------------------------------------------------------------------------------- bracket records -----
@@ -497,6 +702,23 @@ def main(argv):
             return 0
         if len(a) == 2 and a[0] == "gate":
             print(gate(a[1]))
+            return 0
+        if len(a) == 3 and a[0] == "batch-spec":
+            sp = read_batch_spec(a[1], a[2])
+            print(f"spec: OK sha256 {sp['sha256']} batch {sp['batch']} stage {sp['stage']} evaluator {sp['evaluator']} "
+                  f"(sha256 {sp['evaluator_sha256']}) ini {sp['ini']} runs {len(sp['runs'])} run_bytes {sp['run_bytes']} "
+                  f"run_limit_s {sp['run_limit_s']} protocol {sp['protocol']} (sha256 {sp['protocol_sha256']})")
+            print(f"EVALUATOR\t{sp['evaluator_path']}")
+            for c, sd in sp["runs"]:
+                print(f"RUN\t{c}\t{sd}")
+            return 0
+        if len(a) == 5 and a[0] == "batch-authorize":
+            sp, kv, st, fp = batch_authorize(a[1], a[2], a[3], a[4], M2)
+            print(f"batch authorization: {st}; signer key {fp}; spec sha256 {sp['sha256']}; protocol approval "
+                  f"{kv['protocol_approval']}; record sha256 {sha256(a[2])}")
+            return 0
+        if len(a) == 2 and a[0] == "batch-gate":
+            print(batch_gate(a[1]))
             return 0
         if len(a) == 8 and a[0] == "select":
             g = gate(a[1])

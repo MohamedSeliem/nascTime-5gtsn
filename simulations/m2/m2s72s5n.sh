@@ -11,6 +11,15 @@
 #                                 run) and classified by the accepted m2s72_e1sel rules
 #   m2s72s5n.sh select            no simulation: f_E1 from the two committed bracket records (S-1 / S-2)
 #   m2s72s5n.sh release <stage>   commit the records of pending runs of <stage>, verify them, delete their raw outputs
+#   m2s72s5n.sh batch-plan <spec> A6: no simulation, no decision needed: validates a Stage 5 batch spec
+#                                 (nasctime-m2-batch/1, check/m2s72_e0vn_batch.py) and writes every exact command and the
+#                                 production authorization requirements -> $RESULTS/M2-S7.2a-batch-plan-<batch>/records/plan.txt
+#   m2s72s5n.sh batch <spec>      A6: the runs of a validated spec, one at a time, each evaluated by the ALLOWLISTED evaluator
+#                                 of the spec; B2 C7-4 layout $RESULTS/M2-S7.2a-batch-<batch>/{runs,records,manifests}.
+#                                 Production additionally needs the batch authorization bound to the spec's sha256 and its
+#                                 approved protocol (S5_BATCH_AUTH, S5_BATCH_AUTH_SIG) and the batch gate (at present NOT
+#                                 approved, so production batch execution is refused). Stage 5 only (A6-D1). Raw outputs
+#                                 of passing runs are kept (tier C pending): releasing batch outputs is not part of A6.
 #
 # Required (no defaults; machine paths are never assumed):
 #   S5_E0VN_MODE           production | test (step 161-R1). Exactly one of the two, explicitly:
@@ -38,6 +47,11 @@
 #     S5_E0VN_RUN_LIMIT_S   the per-run wall-time limit (s), re-derived from the smoke-n2 record; integer > 0
 #     h5 with S5-2-D5 approved: S5_E0VN_H16_BRACKET = the committed HARQ16 bracket.tsv (start factors)
 #   select: S5_E0VN_H16_BRACKET, S5_E0VN_H5_BRACKET (the committed bracket records of both segments)
+#   batch: S5_E0VN_DECISIONS, S5N_ADAPTER_VALIDATED, S5_E0VN_DECISIONS_SIG, S5_E0VN_ALLOWED_SIGNERS and S5_ENV_DECISION
+#     as for e0vn (AG-1 and the environment gates unchanged); production also S5_BATCH_AUTH / S5_BATCH_AUTH_SIG (signed
+#     with the same allowed_signers, namespace nasctime-m2-batch-approval). The evaluator, run_bytes and run_limit_s come
+#     from the spec only: S5_E0VN_EVALUATOR, S5_E0VN_RUN_BYTES, S5_E0VN_RUN_LIMIT_S and S5_RECORDS_REPO are refused.
+#     Test hook (test mode only): S5_TEST_BATCH_EVALUATOR, a stub evaluator recorded as a hook.
 # Optional:
 #   S5_RECORDS_REPO   a clean git worktree: records are copied to simulations/results/simu5g-1.8.1/s5/<batch>/ (which
 #                     must not exist when the batch starts), committed, verified in HEAD, and only then raw outputs of
@@ -56,7 +70,7 @@ NASCTIME=$(cd "$HERE/../.." && pwd)
 MODE=${1:-}
 SEG=${2:-}
 die() { echo "ERROR: $*" >&2; exit 1; }
-[ -n "$MODE" ] || die "usage: m2s72s5n.sh plan <h16|h5> | e0vn <h16|h5> | select | release <stage>"
+[ -n "$MODE" ] || die "usage: m2s72s5n.sh plan <h16|h5> | e0vn <h16|h5> | select | release <stage> | batch-plan <spec> | batch <spec>"
 # ----------------------------------------------------- execution mode: test hooks never reach production (161-R1) -----
 case "${S5_E0VN_MODE-}" in
   production) PROD=1 ;;
@@ -75,6 +89,7 @@ case "$MODE" in
   plan|e0vn) case "$SEG" in h16|h5) ;; *) die "$MODE needs a segment: h16 or h5" ;; esac ;;
   select) [ -z "$SEG" ] || die "select takes no argument" ;;
   release) [ -n "$SEG" ] || die "release <stage>" ;;
+  batch-plan|batch) [ -n "$SEG" ] && [ -f "$SEG" ] || die "$MODE <spec>: the batch spec file" ;;
   *) die "unknown mode $MODE" ;;
 esac
 export OMNETPP_ROOT INET_ROOT SIMU5G_ROOT
@@ -88,17 +103,43 @@ WRAPPER=$CHK/check_m2s72_s5n21.py
 posint() { [[ "$1" =~ ^[1-9][0-9]*$ ]]; }
 
 T=""; [ -z "$PROD" ] && T=TEST-
+if [ "$MODE" = batch-plan ] || [ "$MODE" = batch ]; then   # A6: the spec is validated before anything else is derived
+  SPEC=$(realpath "$SEG")
+  for v in S5_E0VN_EVALUATOR S5_E0VN_RUN_BYTES S5_E0VN_RUN_LIMIT_S S5_RECORDS_REPO; do
+    [ -z "${!v+x}" ] || die "$MODE: $v is not used by batch modes (the spec is the only source); unset it"
+  done
+  SPECOUT=$("${BAT[@]}" batch-spec "$SPEC" "$HERE") || die "batch spec refused: $SPECOUT"
+  SPEC_SHA=$(sha256sum "$SPEC" | cut -d' ' -f1)
+  BNAME=$(sed -n 's/^spec: OK .* batch \([^ ]*\) stage .*/\1/p' <<< "$SPECOUT")
+  BEVAL=$(sed -n 's/^EVALUATOR\t//p' <<< "$SPECOUT")
+  B_BYTES=$(sed -n 's/^spec: OK .* run_bytes \([0-9]*\) .*/\1/p' <<< "$SPECOUT")
+  B_LIMIT=$(sed -n 's/^spec: OK .* run_limit_s \([0-9]*\) .*/\1/p' <<< "$SPECOUT")
+  [ -n "$BNAME" ] && [ -f "$BEVAL" ] && posint "$B_BYTES" && posint "$B_LIMIT" || die "batch spec: unexpected helper output"
+  if [ "$MODE" = batch ] && [ -n "$PROD" ]; then   # production: the authorization of THIS spec first, then AG-1 below
+    bamsg=$("${BAT[@]}" batch-authorize "$SPEC" "${S5_BATCH_AUTH:-}" "${S5_BATCH_AUTH_SIG:-}" "${S5_E0VN_ALLOWED_SIGNERS:-}") \
+      || die "batch authorization refused: $bamsg"
+  fi
+  if [ -n "${S5_TEST_BATCH_EVALUATOR:-}" ]; then
+    [ -f "$S5_TEST_BATCH_EVALUATOR" ] || die "S5_TEST_BATCH_EVALUATOR $S5_TEST_BATCH_EVALUATOR does not exist"
+    BEVAL=$S5_TEST_BATCH_EVALUATOR
+    TESTEVAL="TEST HOOK ACTIVE (evaluator $S5_TEST_BATCH_EVALUATOR is not the allowlisted one)"
+  fi
+fi
 case "$MODE" in
   plan) STAGE=M2-S7.2a-e0vn-${T}plan-$SEG ;;
   e0vn) STAGE=M2-S7.2a-e0vn-${T}$SEG ;;
   select) STAGE=M2-S7.2a-e0vn-${T}select ;;
   release) STAGE=$SEG ;;
+  batch-plan) STAGE=M2-S7.2a-batch-${T}plan-$BNAME ;;
+  batch) STAGE=M2-S7.2a-batch-${T}$BNAME ;;
 esac
 OUT=$RESULTS/$STAGE
 REC=$OUT/records
+MAN=$OUT/manifests
 BATCH="$(basename "$(dirname "$RESULTS")")-$STAGE"
 TEST=""; [ -z "$PROD" ] && TEST="TEST MODE: synthetic execution; never evidence"
 [ -n "${S5_TEST_SKIP_BUILD:-}" ] && TEST="$TEST; TEST HOOK ACTIVE (skip build)"
+[ -n "${TESTEVAL:-}" ] && TEST="$TEST; $TESTEVAL"
 
 # ------------------------------------------------------------------------------- preconditions (fail closed) -----
 if [ "$MODE" = e0vn ]; then        # the evaluator first: a substitution is refused for what it is, before authorization
@@ -109,13 +150,17 @@ if [ "$MODE" = e0vn ]; then        # the evaluator first: a substitution is refu
     TEST="${TEST:+$TEST; }TEST HOOK ACTIVE (evaluator $S5_E0VN_EVALUATOR is not the WP-A1 wrapper)"
   fi
 fi
-if [ "$MODE" = e0vn ] || [ "$MODE" = select ]; then
+if [ "$MODE" = e0vn ] || [ "$MODE" = select ] || [ "$MODE" = batch ]; then
   [ -n "${S5_E0VN_DECISIONS:-}" ] || die "S5_E0VN_DECISIONS is not set: no maintainer decision record (S5-2-D1 .. D6, AC-5, AC-6)"
-  dmsg=$("${BAT[@]}" decisions "$S5_E0VN_DECISIONS" "$( [ "$MODE" = select ] && echo select || echo "$SEG")") || die "decision record refused: $dmsg"
+  dmsg=$("${BAT[@]}" decisions "$S5_E0VN_DECISIONS" "$(case "$MODE" in select) echo select ;; batch) echo batch ;; *) echo "$SEG" ;; esac)") || die "decision record refused: $dmsg"
   D5=$(sed -n 's/^[[:space:]]*S5-2-D5[[:space:]]*=[[:space:]]*\([a-z-]*\)[[:space:]]*$/\1/p' "$S5_E0VN_DECISIONS")
   # AG-1: the record's signature (a correctly formatted record alone is never enough), then the gate itself
   amsg=$("${BAT[@]}" authorize "$S5_E0VN_DECISIONS" "${S5_E0VN_DECISIONS_SIG:-}" "${S5_E0VN_ALLOWED_SIGNERS:-}") || die "authorization refused: $amsg"
   gmsg=$("${BAT[@]}" gate "$S5_E0VN_MODE") || die "$gmsg"
+fi
+if [ "$MODE" = batch ]; then          # A6: production binds the authorization to THIS spec and its protocol
+  [ -n "${S5_ENV_DECISION:-}" ] || die "S5_ENV_DECISION is not set: the Stage 5 environment is not confirmed (RD-7)"
+  bgmsg=$("${BAT[@]}" batch-gate "$S5_E0VN_MODE") || die "$bgmsg"
 fi
 if [ "$MODE" = e0vn ]; then
   [ -n "${S5_ENV_DECISION:-}" ] || die "S5_ENV_DECISION is not set: the Stage 5 environment is not confirmed (RD-7)"
@@ -137,6 +182,7 @@ if [ "$MODE" != release ]; then
   fi
   nt_fresh_out "$OUT"
   mkdir -p "$REC" "$OUT/runs"
+  case "$MODE" in batch|batch-plan) mkdir -p "$MAN" ;; esac
 fi
 note() { echo "$(date -u +%FT%TZ) $*" | tee -a "$REC/steps.txt"; }
 ledger() { printf "%s\t%s\n" "$(date -u +%FT%TZ)" "$*" >> "$REC/ledger.tsv"; "${LIB[@]}" durable "$REC/ledger.tsv"; }
@@ -260,6 +306,52 @@ e0vn_run() {
   s5_tier "$cfg" C ""
 }
 
+# A6: one run of a batch: <config> <seed>. B2 C7-4 layout: runs/, records/, manifests/; runs.tsv carries configuration,
+# seed, commit, regeneration hash (the pinned ini), stack identity, outcome and tier action.
+batch_run() {
+  local cfg=$1 sd=$2 t0 rc out det raw wrc m man argv=() row
+  "${LIB[@]}" space "$OUT" "$B_BYTES" 0 | tee -a "$REC/steps.txt"
+  [ "${PIPESTATUS[0]}" = 0 ] || { note "STOP before $cfg: free-space rule"; exit 3; }
+  mapfile -d '' argv < <("${BAT[@]}" cmd "$NASCTIME" "$SIMU5G_ROOT" "$INET_ROOT" "$cfg" "$OUT/runs/$cfg")
+  [ "${#argv[@]}" -gt 0 ] && [ "${argv[0]}" = opp_run ] || { note "STOP: no command for $cfg"; exit 6; }
+  printf '%s\t%s\t%s\n' "$cfg" "$sd" "timeout $B_LIMIT ${argv[*]}" >> "$REC/commands.tsv"; "${LIB[@]}" durable "$REC/commands.tsv"
+  t0=$(date +%s)
+  (cd "$HERE" && timeout "$B_LIMIT" "${argv[@]}" 2>&1 | gzip -n -1 > "$OUT/runs/run-$cfg.log.gz"; exit "${PIPESTATUS[0]}")
+  rc=$?
+  out=$("${LIB[@]}" classify "$rc" "$OUT/runs/run-$cfg.log.gz")
+  det=${out#*$'\t'}; out=${out%%$'\t'*}
+  raw=$(du -sb "$OUT/runs/$cfg" 2>/dev/null | cut -f1)
+  note "$cfg seed $sd: outcome $out (rc $rc, wall $(( $(date +%s) - t0 )) s, limit $B_LIMIT s, raw ${raw:-0} B): $det"
+  man=$MAN/$cfg-s$sd.manifest.sha256
+  if [ -e "$OUT/runs/$cfg" ] || [ -e "$OUT/runs/run-$cfg.log.gz" ]; then
+    m=$("${LIB[@]}" manifest "$man" "$OUT/runs/$cfg" "$OUT/runs/run-$cfg.log.gz") || { note "STOP: manifest of $cfg failed; raw outputs left as they are (not a result)"; exit 5; }
+    note "$m"
+  fi
+  S5_MAN=$(sha256sum "$man" 2>/dev/null | cut -d' ' -f1)
+  row="$cfg	$sd	$B_COMMIT	$B_INI	$B_STACK	$out	$rc	$(( $(date +%s) - t0 ))	${raw:-0}"
+  if [ "$out" != OK ]; then
+    printf "%s\t-\t%s\tB\t%s\n" "$row" "${S5_MAN:--}" "$det" >> "$REC/runs.tsv"; "${LIB[@]}" durable "$REC/runs.tsv"
+    [ -f "$man" ] && "${LIB[@]}" retain "$man" | tee -a "$REC/steps.txt"
+    ledger "$cfg	seed $sd	tier B (kept): simulation outcome $out (not a result)"
+    note "STOP: $cfg: simulation outcome $out (not a result; raw outputs kept, tier B)"; exit 5
+  fi
+  python3 -I -B "$BEVAL" run "$OUT/runs" "$cfg" "$REC/$cfg" > "$REC/$cfg.console.txt" 2>&1; wrc=$?
+  note "$cfg: evaluator rc $wrc: $(tail -1 "$REC/$cfg.console.txt")"
+  [ -d "$REC/$cfg" ] && find "$REC/$cfg" -type f -exec "${LIB[@]}" durable {} +
+  "${LIB[@]}" durable "$REC/$cfg.console.txt"
+  if [ "$wrc" != 0 ]; then
+    local what; case "$wrc" in 1) what=FAIL ;; 3) what="HELD FOR REVIEW" ;; 4) what=INCOMPLETE ;; *) what="REFUSED / EVALUATION ERROR" ;; esac
+    printf "%s\tevaluator rc %s (%s)\t%s\tB\t%s\n" "$row" "$wrc" "$what" "$S5_MAN" "$(tail -1 "$REC/$cfg.console.txt")" >> "$REC/runs.tsv"
+    "${LIB[@]}" durable "$REC/runs.tsv"
+    "${LIB[@]}" retain "$man" | tee -a "$REC/steps.txt"
+    ledger "$cfg	seed $sd	tier B (kept): evaluator rc $wrc ($what)"
+    note "STOP: $cfg: evaluator rc $wrc ($what)"; exit 6
+  fi
+  printf "%s\tPASS\t%s\tC\tpending (raw kept; batch release is not part of A6)\n" "$row" "$S5_MAN" >> "$REC/runs.tsv"
+  "${LIB[@]}" durable "$REC/runs.tsv"
+  ledger "$cfg	seed $sd	tier C pending (raw outputs kept)"
+}
+
 # ---------------------------------------------------------------------------------------------------- modes -----
 case "$MODE" in
   plan)
@@ -316,6 +408,62 @@ case "$MODE" in
     "${LIB[@]}" durable "$REC/select.console.txt"
     [ "$src" = 0 ] || { note "f_E1 selection STOP (rc $src): review required; no fallback (RD-2)"; exit 8; }
     note "f_E1 selected (a candidate until the verification runs V-1 .. V-4 pass)" ;;
+  batch-plan)
+    source "$OMNETPP_ROOT/setenv" -f >/dev/null 2>&1 || true
+    env_record
+    cp "$SPEC" "$REC/spec.txt"
+    {
+      echo "M2-S7.2a Stage 5 batch plan $BNAME (A6 staging; no simulation; not a result)"
+      [ -n "$TEST" ] && echo "$TEST"
+      echo "spec: $SPEC sha256 $SPEC_SHA"
+      head -1 <<< "$SPECOUT"
+      echo "pins: $pmsg"
+      echo "evaluator: $BEVAL sha256 $(sha256sum "$BEVAL" | cut -d' ' -f1)"
+      echo "production requires: the AG-1 decision record and signature (unchanged); a batch authorization record"
+      echo "  (nasctime-m2-batch-auth/1) binding spec_sha256 $SPEC_SHA, this batch and its protocol, signed in the namespace"
+      echo "  nasctime-m2-batch-approval; the batch gate: $("${BAT[@]}" batch-gate production 2>&1 | tail -1)"
+      echo
+      grep $'^RUN\t' <<< "$SPECOUT" | while IFS=$'\t' read -r _ cfg sd; do
+        mapfile -d '' argv < <("${BAT[@]}" cmd "$NASCTIME" "$SIMU5G_ROOT" "$INET_ROOT" "$cfg" "$OUT/runs/$cfg")
+        printf '%s\t%s\ttimeout %s %s\tthen: python3 -I -B %s run %s %s %s\n' "$cfg" "$sd" "$B_LIMIT" "${argv[*]}" \
+          "$BEVAL" "$OUT/runs" "$cfg" "$OUT/records/$cfg"
+      done
+      echo
+      echo "runs: $(grep -c $'^RUN\t' <<< "$SPECOUT")"
+    } > "$REC/plan.txt"
+    "${LIB[@]}" durable "$REC/spec.txt" "$REC/plan.txt"
+    tail -1 "$REC/plan.txt" ;;
+  batch)
+    if [ -n "$PROD" ] || [ -z "${S5_TEST_SKIP_BUILD:-}" ]; then          # production: the build always runs
+      "$NASCTIME/src/nasctime/m2/build.sh" > "$OUT/build.log" 2>&1 || die "build failed, see $OUT/build.log"
+    fi
+    source "$OMNETPP_ROOT/setenv" -f >/dev/null
+    env_record
+    nt_stack_record "$REC"
+    B_COMMIT=$(git -C "$NASCTIME" rev-parse HEAD 2>/dev/null || echo n/a)
+    [ -z "$(git -C "$NASCTIME" status --porcelain -- simulations/m2 src/nasctime ':!simulations/m2/results' 2>/dev/null)" ] || B_COMMIT="$B_COMMIT+uncommitted"
+    B_INI=$(sha256sum "$HERE/m2s72s5.ini" | cut -d' ' -f1)
+    B_STACK="simu5g $(cat "$SIMU5G_ROOT/Version") lib $(sha256sum "$SIMU5G_ROOT/src/libsimu5g.so" 2>/dev/null | cut -c1-16)"
+    cp "$SPEC" "$REC/spec.txt"
+    cp "$S5_E0VN_DECISIONS" "$REC/decision-record.txt"; cp "$S5_E0VN_DECISIONS_SIG" "$REC/decision-record.txt.sig"
+    cp "$S5_E0VN_ALLOWED_SIGNERS" "$REC/allowed_signers"
+    {
+      echo "batch: $BNAME   spec sha256: $SPEC_SHA"
+      head -1 <<< "$SPECOUT"
+      echo "evaluator: $BEVAL sha256 $(sha256sum "$BEVAL" | cut -d' ' -f1)"
+      echo "batch gate: $bgmsg"
+      [ -n "${bamsg:-}" ] && echo "$bamsg"
+      [ -n "$TEST" ] && echo "$TEST"
+    } > "$REC/batch-env.txt"
+    if [ -n "$PROD" ]; then cp "$S5_BATCH_AUTH" "$REC/batch-authorization.txt"; cp "$S5_BATCH_AUTH_SIG" "$REC/batch-authorization.txt.sig"; fi
+    for f in "$REC"/*; do [ -f "$f" ] && "${LIB[@]}" durable "$f"; done
+    [ -n "$TEST" ] && ledger "-	$TEST"
+    printf "config\tseed\tcommit\tini_sha256\tstack\toutcome\trc\twall_s\traw_bytes\tcheck\tmanifest_sha256\ttier\tdetail\n" > "$REC/runs.tsv"
+    note "batch $BNAME start (spec sha256 $SPEC_SHA; $(grep -c $'^RUN\t' <<< "$SPECOUT") run(s))"
+    while IFS=$'\t' read -r _ cfg sd; do
+      batch_run "$cfg" "$sd"
+    done < <(grep $'^RUN\t' <<< "$SPECOUT")
+    note "batch $BNAME end: every run completed and evaluated (runs.tsv)" ;;
   release)
     case "$STAGE" in M2-S7.2a-e0vn-${T}h16|M2-S7.2a-e0vn-${T}h5) ;; *) die "release: only the E0v-N segment stages of this mode (${T:-production})" ;; esac
     [ -d "$REC" ] || die "$REC does not exist"
