@@ -1,0 +1,12 @@
+# tools/m2s72s5e_gen.py verify on OMNeT++'s own resolution (opp_run -q runconfig; no simulation)
+# stack: OMNeT++ Version: 6.5.0 / INET 4.7.0 / Simu5G 1.8.1 (unmodified, 7477d266); m2s72s5e.ini sha256 107e418f4179109bfe29be132c7c90d5b567acb5bbd0e9108bc8555356f5718f
+M2S72-E3v-q0-n2 = M2S72-H16-q0-Ca-n2 (path-only twin) + exactly the 42 E-all entries: yes
+M2S72-E3v-q0-n2: every TT-clock entry equal to M2S72-B-q0-Eall-n2 (TT-only twin): yes
+M2S72-E3v-q0-n2: numUe 2, HARQ16 at the gNB and every UE: yes
+M2S72-E3v-q0-n2 vs M2S72-B-q0-Eall-n2 (TT-only twin): 20 differing effective entries, every one HARQ16 or the Block H load of UE 1 {'HARQ16': 2, 'DL load to UE 1 (Block H)': 6, 'UL load of UE 1 (Block H)': 12, 'other': 0}: yes
+M2S72-E3v-q0-n4 = M2S72-H16-q0-Ca-n4 (path-only twin) + exactly the 42 E-all entries: yes
+M2S72-E3v-q0-n4: every TT-clock entry equal to M2S72-B-q0-Eall-n4 (TT-only twin): yes
+M2S72-E3v-q0-n4: numUe 4, HARQ16 at the gNB and every UE: yes
+M2S72-E3v-q0-n4 vs M2S72-B-q0-Eall-n4 (TT-only twin): 20 differing effective entries, every one HARQ16 or the Block H load of UE 1 {'HARQ16': 2, 'DL load to UE 1 (Block H)': 6, 'UL load of UE 1 (Block H)': 12, 'other': 0}: yes
+M2S72-E3vN-theta1-n4 = M2S72-E3v-q0-n4 + exactly *.dsTt[1].eth[1].trafficConditionerLayer.ttClock.theta0 = 1400ns: yes
+m2s72s5e.ini configuration check: all as generated
