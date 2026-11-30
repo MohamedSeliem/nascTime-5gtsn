@@ -20,7 +20,15 @@ implements the two independently specified mechanisms, with every per-fault inpu
   outside  byte-identity outside a declared affected set: the exact comparator m2s72_compare.compare_runs, UNCHANGED,
            with the affected module paths excluded (files named by a module path, vectors and scalars of those
            modules) and the result files of other repetitions excluded. Everything else (PCAP, logs, vectors,
-           scalars of every other module) must be identical: no tolerance.
+           scalars of every other module) must be identical: no tolerance. The excluded and the remaining scope are
+           reported, and the comparison is REFUSED (exit 2) unless a meaningful unaffected comparison remains
+           (GATE_SPEC S-1 ... S-4: every affected path names something recorded; PCAP, log, vector and scalar content
+           remain compared; at least one complete slave chain ue[k] / dsTt[k] / talker[k] lies outside the set).
+           These are generic sufficiency conditions, not fault-specific affected sets.
+
+Scientific boundary: AR here is the accepted I-5 rule, input / term consistency. It is not a complete shared-resource
+attribution (design 7.2, private). FI-1 ... FI-8, CN-1 ... CN-4, Block E, NC-ar-swap and the CP3 protocol remain pending
+their original specification.
 
 Commands:
   check_m2s72_stage6.py ar <runs> <cfg> <rep> <ref runs> <ref cfg> <ref rep> <slaves> [--clocks ideal|Ca|Eall]
@@ -34,8 +42,12 @@ Commands:
       --canary (outside): adds the comparator self-checks on a temporary copy of the compared run: CK-out-u (one
       byte changed in an unaffected PCAP: flagged) and CK-out-a (one byte changed in an affected file: not
       flagged; only with a non-empty affected set). These are A5 development self-checks, NOT CN-1 ... CN-4.
-Exit codes: 0 PASS, 1 FAIL, 2 error, 3 NOT EVALUATED. With --out: <out>/<cfg>.check.txt and <out>/<cfg>.digest.json
-(mode, rows, verdict, provenance); <out> must not exist (fresh output).
+Exit codes (B2 C6-7): 0 PASS, 1 FAIL, 2 evaluation error or refusal, 3 NOT EVALUATED.
+Records (B2 C6-6, --out, a directory that must not exist): <cfg>.check.txt and <cfg>.digest.json. The digest keeps the
+S5-1 / S5-2 keys with their meanings (config, kind, correctness.gate_failures, correctness.rows, performance,
+mac_grammar_census), adds the section 'stage6' (mode, rows, verdict, scope, boundary, pending items) and 'provenance'
+(commit, ini, generator, stack, node_map, leaf_versions, inputs); what cannot be established is null and listed under
+provenance.missing, never fabricated.
 """
 import copy
 import hashlib
@@ -43,8 +55,10 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
+from collections import Counter
 from types import SimpleNamespace
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -57,9 +71,9 @@ import check_m2s72_f0 as F1  # noqa: E402
 import m2s72_compare as CMP  # noqa: E402
 import m2s72_runs as R  # noqa: E402
 import m2s72_s6 as V  # noqa: E402
+import m2s6_runs as RR  # noqa: E402
 
 EXIT = {"PASS": 0, "FAIL": 1, "ERROR": 2, "NOT EVALUATED": 3}
-CODE = ("check_m2s72_stage6.py", "check_m2s72_b.py", "m2s72_compare.py", "m2s72_s6.py", "m2s72_runs.py")
 CLOCKS = ("ideal", "Ca", "Eall")
 
 
@@ -171,6 +185,16 @@ def run_eval(runs, cfg, rep, clocks=None):
 
 
 # ------------------------------------------------------------------------------------------------- outside
+SLAVE_KINDS = ("ue", "dsTt", "talker")       # the per-slave chain of M2S72Bridge (UE k, DS-TT k, slave k)
+GATE_SPEC = ("S-1 every declared affected path names at least one recorded module or file; "
+             "S-2 at least one PCAP and one log file compared; S-3 at least one vector and one scalar item compared; "
+             "S-4 at least one complete slave chain (ue[k], dsTt[k], talker[k]) outside the affected set compared")
+
+
+class Refused(Exception):
+    """The evaluation is refused (exit 2): its inputs cannot support the claim."""
+
+
 def affected_pred(affected):
     """Module-path predicate of a declared affected set (paths below the network, e.g. 'dsTt[1]')."""
     roots = [f"{R.NET}.{a}" for a in affected]
@@ -183,13 +207,14 @@ def affected_pred(affected):
 def run_dirs(runs, cfg, rep):
     base = os.path.join(runs, cfg)
     r = SimpleNamespace(base=base, cfg=cfg, rep=rep, pdir=os.path.join(base, "pcap", f"{cfg}-{rep}"),
-                        ldir=os.path.join(base, "m2log", f"{cfg}-{rep}"))
+                        ldir=os.path.join(base, "m2log", f"{cfg}-{rep}"), runs=runs,
+                        sca_path=os.path.join(base, cfg, f"{rep}.sca"), vec_path=os.path.join(base, cfg, f"{rep}.vec"))
     for d in (r.pdir, r.ldir, os.path.join(base, cfg)):
         if not os.path.isdir(d):
             raise EvalError(f"missing run directory {d}")
-    for x in ("sca", "vec"):
-        if not os.path.isfile(os.path.join(base, cfg, f"{rep}.{x}")):
-            raise EvalError(f"missing {cfg}/{rep}.{x}")
+    for x in (r.sca_path, r.vec_path):
+        if not os.path.isfile(x):
+            raise EvalError(f"missing {x}")
     return r
 
 
@@ -211,6 +236,65 @@ def file_in(name, inset):
     """A PCAP / log file named by a module path (M2S72Bridge.<module>...) belongs to the affected set when a
     dot-prefix of its name is an affected module path."""
     return any(inset(name[:i]) for i in range(len(name) + 1) if i == len(name) or name[i] == ".")
+
+
+def outside_scope(ref, run, affected):
+    """What the affected set excludes and what remains compared (union of both runs); refuses (Refused) a comparison
+    that the remaining scope cannot support (GATE_SPEC S-1 ... S-4). Generic: no fault-specific set is assumed."""
+    inset = affected_pred(affected)
+    files = {}
+    for sub in ("pcap", "m2log"):
+        d_ref, d_run = (ref.pdir, run.pdir) if sub == "pcap" else (ref.ldir, run.ldir)
+        files[sub] = sorted(set(os.listdir(d_ref)) | set(os.listdir(d_run)))
+    vec_mods = sorted({m for p in (ref.vec_path, run.vec_path) for (m, _) in RR.read_vectors(p)})
+    nvec = {}
+    for p in (ref.vec_path, run.vec_path):
+        for (m, n) in RR.read_vectors(p):
+            nvec[(m, n)] = m
+    sca_mods = sorted({it[1] for p in (ref.sca_path, run.sca_path) for it in CMP.read_sca(p) if it[0] in ("scalar", "statistic")})
+    nsca = Counter(it[1] for it in CMP.read_sca(run.sca_path) if it[0] in ("scalar", "statistic"))
+    unknown = []
+    for a in affected:
+        one = affected_pred([a])
+        if not (any(file_in(f, one) for fs in files.values() for f in fs) or any(one(m) for m in vec_mods + sca_mods)):
+            unknown.append(a)
+    sc = {"affected": list(affected), "gate": GATE_SPEC,
+          "pcap": {"compared": [f for f in files["pcap"] if not file_in(f, inset)],
+                   "excluded": [f for f in files["pcap"] if file_in(f, inset)]},
+          "m2log": {"compared": sum(1 for f in files["m2log"] if not file_in(f, inset)),
+                    "excluded": [f for f in files["m2log"] if file_in(f, inset)]},
+          "vectors": {"compared": sum(1 for m in nvec.values() if not inset(m)), "excluded": sum(1 for m in nvec.values() if inset(m))},
+          "scalar_modules": {"compared": sum(1 for m in nsca if not inset(m)), "excluded": sorted(m for m in nsca if inset(m))},
+          "scalar_items": {"compared": sum(v for m, v in nsca.items() if not inset(m)), "excluded": sum(v for m, v in nsca.items() if inset(m))}}
+    idx = sorted({int(m.group(2)) for f in files["pcap"] for m in [re.match(rf"{re.escape(R.NET)}\.({'|'.join(SLAVE_KINDS)})\[(\d+)\]\.", f)] if m})
+    roots = [f"{R.NET}.{a}" for a in affected]
+
+    def chain_touched(k):
+        cr = [f"{R.NET}.{kind}[{k}]" for kind in SLAVE_KINDS]
+        return any(a == r or a.startswith(r + ".") or r.startswith(a + ".") for a in roots for r in cr)
+    sc["slave_chains"] = {"present": idx, "unaffected_compared": [k for k in idx if not chain_touched(k)
+                                                                   and any(f.startswith(f"{R.NET}.dsTt[{k}].") for f in sc["pcap"]["compared"])]}
+    why = []
+    if unknown:
+        why.append(f"S-1: affected path(s) {unknown} name no recorded module or file")
+    if not sc["pcap"]["compared"] or not sc["m2log"]["compared"]:
+        why.append(f"S-2: {len(sc['pcap']['compared'])} PCAP and {sc['m2log']['compared']} log files remain compared")
+    if not sc["vectors"]["compared"] or not sc["scalar_items"]["compared"]:
+        why.append(f"S-3: {sc['vectors']['compared']} vectors and {sc['scalar_items']['compared']} scalar items remain compared")
+    if not sc["slave_chains"]["unaffected_compared"]:
+        why.append(f"S-4: no complete slave chain outside the affected set (present {idx})")
+    sc["sufficient"] = not why
+    sc["refusal"] = why
+    if why:
+        raise Refused("insufficient unaffected comparison: " + "; ".join(why))
+    return sc
+
+
+def scope_text(sc):
+    return (f"excluded: PCAP {len(sc['pcap']['excluded'])}, logs {len(sc['m2log']['excluded'])}, vectors {sc['vectors']['excluded']}, "
+            f"scalar items {sc['scalar_items']['excluded']} ({len(sc['scalar_modules']['excluded'])} modules); compared: PCAP "
+            f"{len(sc['pcap']['compared'])}, logs {sc['m2log']['compared']}, vectors {sc['vectors']['compared']}, scalar items "
+            f"{sc['scalar_items']['compared']}; unaffected slave chains compared {sc['slave_chains']['unaffected_compared']}")
 
 
 def _pick(d, pred):
@@ -252,7 +336,20 @@ def outside_canaries(ref, run, affected):
     return out
 
 
-# ------------------------------------------------------------------------------------------------- records
+# ------------------------------------------------------------------------------------------------- records (B2 C6-6)
+NASCTIME = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
+M2DIR = os.path.dirname(HERE)
+GENERATOR = {"m2s72.ini": "tools/m2s72_gen.py", "m2s72s5.ini": "tools/m2s72s5_gen.py", "m2s72s5e.ini": "tools/m2s72s5e_gen.py"}
+LEAVES = {"ar": ("check_m2s72_b.py", "check_m2s6.py", "check_m2s72_f0.py", "m2s72_s6.py", "m2s72_runs.py"),
+          "outside": ("m2s72_compare.py", "m2s6_runs.py")}
+BOUNDARY = ("AR here is the accepted I-5 rule: input / term consistency per Follow_Up and term family (every family with "
+            "identical listed inputs is identical; delta(t) likewise). It is NOT a complete shared-resource attribution: "
+            "which changed inputs count as shared resources, and how each difference is traced to one, are defined by the "
+            "private design 7.2 and are not implemented.")
+PENDING = ["FI-1 ... FI-8 and their affected sets", "CN-1 ... CN-4", "Block E negative controls", "NC-ar-swap",
+           "shared-resource attribution of AR", "CP3 protocol"]
+
+
 def sha256(path):
     h = hashlib.sha256()
     with open(path, "rb") as fh:
@@ -265,22 +362,113 @@ def verdict(rows):
     return "PASS" if rows and all(r[2] == "PASS" for r in rows) else "FAIL"
 
 
-def write_record(out, cfg, mode, args, rows, v, inputs):
-    if os.path.exists(out):
+def _git(*args):
+    try:
+        r = subprocess.run(["git", "-C", NASCTIME] + list(args), capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return r.stdout.strip() if r.returncode == 0 else None
+
+
+def _sca_attr(path, key):
+    with open(path, errors="replace") as fh:
+        for line in fh:
+            if line.startswith(f"attr {key} "):
+                return line.split(" ", 2)[2].strip()
+            if line.startswith(("scalar ", "statistic ", "par ")):
+                break
+    return None
+
+
+def _stack(runs):
+    """The run's stack record (nt_stack_record: stack.txt in the stage directory) where one exists; never guessed."""
+    for d in (runs, os.path.dirname(os.path.abspath(runs))):
+        p = os.path.join(d, "stack.txt")
+        if os.path.isfile(p):
+            rec = {}
+            for line in open(p, errors="replace"):
+                k, _, v = line.partition(":")
+                if k.strip():
+                    rec[k.strip()] = v.strip()
+            return {"file": os.path.abspath(p), "sha256": sha256(p), "record": rec}
+    return None
+
+
+def provenance(mode, runs):
+    """C6-6 provenance: commit, ini, generator, stack, node_map, leaf_versions; every item that cannot be established
+    is null and listed under 'missing' (never fabricated). runs: [(role, runs dir, cfg, sca path, vec path)]."""
+    missing = []
+    head = _git("rev-parse", "HEAD")
+    dirty = _git("status", "--porcelain", "--", "simulations/m2", "src/nasctime", ":!simulations/m2/results")
+    if head is None:
+        missing.append("commit: no git checkout readable")
+    ini, gen, stack, node_map, inputs = {}, {}, {}, {}, {}
+    for role, rdir, cfg, sca, vec in runs:
+        inputs[role] = {"config": cfg, "sca": os.path.abspath(sca), "sca_sha256": sha256(sca),
+                        "vec": os.path.abspath(vec), "vec_sha256": sha256(vec)}
+        node_map[role] = {"sca": os.path.abspath(sca), "sha256": sha256(sca)}
+        name = _sca_attr(sca, "inifile")
+        path = None if name is None else (name if os.path.isabs(name) else os.path.join(M2DIR, name))
+        if name is None:
+            missing.append(f"ini ({role}): the .sca records no inifile")
+        elif not os.path.isfile(path):
+            missing.append(f"ini ({role}): {name} not found")
+        else:
+            ini[name] = {"path": os.path.abspath(path), "sha256": sha256(path)}
+            g = GENERATOR.get(os.path.basename(path))
+            gp = None if g is None else os.path.join(os.path.dirname(path), g)
+            if gp and os.path.isfile(gp):
+                gen[os.path.abspath(gp)] = sha256(gp)
+            else:
+                missing.append(f"generator ({role}): none found for {name}")
+        st = _stack(rdir)
+        stack[role] = st
+        if st is None:
+            missing.append(f"stack ({role}): no stack.txt with the runs")
+    return {"commit": head, "commit_dirty": None if dirty is None else bool(dirty),
+            "ini": ini or None, "ini_note": "the file named by the run's .sca (attr inifile; relative names resolve in this "
+                                            "checkout) and its generator beside it, hashed at evaluation time: the .sca "
+                                            "records the name, not the content",
+            "generator": gen or None, "stack": stack, "node_map": node_map,
+            "leaf_versions": {f: sha256(os.path.join(HERE, f)) for f in ("check_m2s72_stage6.py",) + LEAVES[mode]},
+            "inputs": inputs, "python": sys.version.split()[0], "missing": missing}
+
+
+def digest_of(cfg, mode, rows, v, stage6, prov):
+    """The S5-1 / S5-2 keys with their meanings (C6-6), the additive 'stage6' section and 'provenance'."""
+    return {"config": cfg, "kind": f"stage6-{mode}",
+            "correctness": {"gate_failures": sorted({r[0] for r in rows if r[2] == "FAIL"}), "rows": len(rows),
+                            "row_status": dict(Counter(r[2] for r in rows))},
+            "performance": {},
+            "mac_grammar_census": None,
+            "stage6": dict(stage6, mode=mode, verdict=v, rows=[list(r) for r in rows],
+                           level="development level 2; not scientific evidence; Stage 6 acceptance deferred",
+                           scientific_boundary=BOUNDARY, pending_original_specification=PENDING,
+                           notes={"performance": "no Stage 6 measurement is defined in the public specification",
+                                  "mac_grammar_census": "not applicable: Stage 6 reads no MAC log"}),
+            "provenance": prov}
+
+
+def write_record(out, cfg, digest, args):
+    if os.path.lexists(out):
         raise ValueError(f"--out {out} exists (fresh output required)")
     os.makedirs(out)
-    prov = {"code": {f: sha256(os.path.join(HERE, f)) for f in CODE},
-            "inputs": {p: sha256(p) for p in inputs if os.path.isfile(p)},
-            "python": sys.version.split()[0], "level": "development level 2; not scientific evidence"}
-    lines = [f"M2-S7.2a Stage 6 entry, mode {mode}: {cfg}", f"arguments: {' '.join(args)}",
-             "development level 2; Stage 6 acceptance deferred to the independent execution", ""]
-    lines += [f"{r[2]} | {r[0]} | {r[1]} | {r[3]}" for r in rows]
-    lines += ["", f"VERDICT {v}"]
+    rows, s6 = digest["stage6"]["rows"], digest["stage6"]
+    gf = digest["correctness"]["gate_failures"]
+    lines = [f"M2-S7.2a Stage 6 entry, mode {s6['mode']}, of {cfg} (development level 2; not scientific evidence)",
+             f"arguments: {' '.join(args)}", "", "CORRECTNESS (gates)"]
+    lines += [f"  {r[2]:<15} | {r[0]} | {r[1]} | {r[3]}" for r in rows]
+    lines += ["", f"per-run verdict: {'PASS' if not gf else 'FAIL ' + ' '.join(gf)}", "",
+              "PERFORMANCE (measurements, never gates): none defined for Stage 6", ""]
+    if "scope" in s6:
+        lines += ["SCOPE (outside the affected set)", f"  affected: {s6['scope']['affected'] or 'none'}",
+                  f"  {scope_text(s6['scope'])}", f"  gate: {s6['scope']['gate']}", ""]
+    lines += ["SCIENTIFIC BOUNDARY", f"  {BOUNDARY}", f"  pending their original specification: {', '.join(PENDING)}", "",
+              f"PROVENANCE: commit {digest['provenance']['commit']}; missing: {digest['provenance']['missing'] or 'none'}"]
     with open(os.path.join(out, f"{cfg}.check.txt"), "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines) + "\n")
     with open(os.path.join(out, f"{cfg}.digest.json"), "w", encoding="utf-8") as fh:
-        json.dump({"schema": "m2s72-stage6/1", "mode": mode, "config": cfg, "verdict": v,
-                   "rows": [list(r) for r in rows], "provenance": prov}, fh, indent=1, sort_keys=True)
+        json.dump(digest, fh, indent=1, sort_keys=True)
         fh.write("\n")
 
 
@@ -321,8 +509,10 @@ def main(argv):
             rows = ar_rows(ev, ref, slaves)
             if control:
                 rows += ar_controls(ref, slaves)
-            inputs = [ev.run.sca_path, ref.run.sca_path]
             mode = "ar"
+            stage6 = {"reference": f"{rcfg}-{rrep}", "compared": f"{cfg}-{rep}", "slaves": slaves}
+            sources = [("compared", runs, cfg, ev.run.sca_path, ev.run.vec_path),
+                       ("reference", rruns, rcfg, ref.run.sca_path, ref.run.vec_path)]
         elif a[:1] == ["outside"]:
             canary = _opt(a, "--canary")
             if len(a) != 7:
@@ -331,17 +521,23 @@ def main(argv):
             affected = [] if aff == "-" else [x for x in aff.split(",") if x]
             affected_pred(affected)
             ref, run = run_dirs(rruns, rcfg, int(rep)), run_dirs(runs, cfg, int(rep))
+            sc = outside_scope(ref, run, affected)
             d = outside_diffs(ref, run, affected)
             n = getattr(CMP.compare_runs, "nfiles", 0)
             rows = [("OUT", f"{cfg}-{rep} vs {rcfg}-{rep}", "PASS" if not d else "FAIL",
-                     f"affected {affected or 'none'}; {n} files compared; " +
+                     f"affected {affected or 'none'}; {n} files compared; {scope_text(sc)}; " +
                      ("everything outside the affected set identical" if not d else f"{len(d)} differences: {d[:4]}"))]
             if canary:
                 rows += outside_canaries(ref, run, affected)
-            inputs = [os.path.join(run.base, cfg, f"{rep}.sca"), os.path.join(ref.base, rcfg, f"{rep}.sca")]
             mode = "outside"
+            stage6 = {"reference": f"{rcfg}-{rep}", "compared": f"{cfg}-{rep}", "scope": sc}
+            sources = [("compared", runs, cfg, run.sca_path, run.vec_path),
+                       ("reference", rruns, rcfg, ref.sca_path, ref.vec_path)]
         else:
             raise ValueError("mode: ar | outside")
+    except Refused as ex:
+        print(f"REFUSED: {ex}")
+        return EXIT["ERROR"]
     except EvalError as ex:
         print(f"NOT EVALUATED: {ex}")
         return EXIT["NOT EVALUATED"]
@@ -353,7 +549,7 @@ def main(argv):
         print(f"{r[2]} | {r[0]} | {r[1]} | {r[3]}")
     print(f"VERDICT {v}")
     if out is not None:
-        write_record(out, cfg, mode, argv, rows, v, inputs)
+        write_record(out, cfg, digest_of(cfg, mode, rows, v, stage6, provenance(mode, sources)), argv)
     return EXIT[v]
 
 

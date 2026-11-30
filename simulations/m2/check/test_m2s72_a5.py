@@ -101,17 +101,20 @@ def vec_text(mods):
 
 
 def mkrun(root, cfg, rep=0, mut=None):
-    """A run directory with PCAPs, logs, .sca and .vec for dsTt[0], dsTt[1], dsTt[10], gnb, listener."""
+    """A run directory with PCAPs, logs, .sca and .vec: slave chains k = 0, 1, 10 (ue[k], dsTt[k], talker[k]), gnb,
+    listener; the .sca records attr inifile when mut['inifile'] is given."""
     mut = mut or {}
     base = os.path.join(root, cfg)
     pdir, ldir, res = (os.path.join(base, "pcap", f"{cfg}-{rep}"), os.path.join(base, "m2log", f"{cfg}-{rep}"),
                        os.path.join(base, cfg))
     for d in (pdir, ldir, res):
         os.makedirs(d, exist_ok=True)
-    for m in ("dsTt[0]", "dsTt[1]", "dsTt[10]", "listener", "gnb"):
+    for m in tuple(f"{kind}[{k}]" for k in (0, 1, 10) for kind in ("ue", "dsTt", "talker")) + ("listener", "gnb"):
         open(os.path.join(pdir, f"{NET}.{m}.pcapRecorder[0].pcapng"), "wb").write(mut.get(("pcap", m), b"\x0a\x0b" * 64))
         open(os.path.join(ldir, f"{NET}.{m}.eth[1].log.csv"), "w").write(mut.get(("log", m), "a,b\n1,2\n"))
     sca = ["version 3", f"run {cfg}-{rep}-{mut.get('runid', 1)}", f"attr configname {cfg}"]
+    if "inifile" in mut:
+        sca.append(f"attr inifile {mut['inifile']}")
     for m in ("dsTt[0]", "dsTt[1]", "dsTt[10]", "gnb"):
         sca.append(f"scalar {NET}.{m} s:count {mut.get(('sca', m), 5)}")
     open(os.path.join(res, f"{rep}.sca"), "w").write("\n".join(sca) + "\n")
@@ -279,7 +282,7 @@ def _():
                 shutil.rmtree(tmp)
     tmp, ref, ev = pair()
     try:
-        open(os.path.join(ev.pdir, f"{NET}.ue[1].pcapRecorder[0].pcapng"), "wb").write(b"1")
+        open(os.path.join(ev.ldir, f"{NET}.ue[1].extra.csv"), "w").write("1")
         assert S6.outside_diffs(ref, ev, ["ue[1]"]) == []
         assert S6.outside_diffs(ref, ev, ["dsTt[1]"]) != []
     finally:
@@ -316,7 +319,88 @@ def _():
 
 
 # ------------------------------------------------------------------------------------------- CLI and records
-@test("CLI: exit 0 PASS / 1 FAIL / 2 error / 3 NOT EVALUATED; --out writes <cfg>.check.txt and <cfg>.digest.json "
+@test("outside scope: the excluded and the compared scope are reported (PCAP, logs, vectors, scalars, slave chains)")
+def _():
+    tmp, ref, ev = pair()
+    try:
+        sc = S6.outside_scope(ref, ev, ["ue[1]", "dsTt[1]", "talker[1]"])
+        assert sc["sufficient"] and sc["refusal"] == []
+        assert sorted(sc["pcap"]["excluded"]) == sorted(f"{NET}.{k}[1].pcapRecorder[0].pcapng" for k in ("ue", "dsTt", "talker"))
+        assert len(sc["pcap"]["compared"]) == 8 and len(sc["m2log"]["excluded"]) == 3 and sc["m2log"]["compared"] == 8
+        assert sc["vectors"] == {"compared": 2, "excluded": 1} and sc["scalar_items"] == {"compared": 3, "excluded": 1}
+        assert sc["slave_chains"] == {"present": [0, 1, 10], "unaffected_compared": [0, 10]}
+        assert "unaffected slave chains compared [0, 10]" in S6.scope_text(sc)
+    finally:
+        shutil.rmtree(tmp)
+
+
+@test("outside refusal: an excessively broad affected set is REFUSED, never PASS: every slave chain; every PCAP-bearing "
+      "module; a whole slave chain plus all vector / scalar modules; an unknown path; the CLI exits 2 with REFUSED")
+def _():
+    tmp, ref, ev = pair()
+    try:
+        chains = [f"{kind}[{k}]" for k in (0, 1, 10) for kind in ("ue", "dsTt", "talker")]
+        broad = {"S-4": ["dsTt[0]", "dsTt[1]", "dsTt[10]"],
+                 "S-2": chains + ["listener", "gnb"],
+                 "S-3": ["dsTt[0]", "dsTt[1]", "dsTt[10]", "gnb"],
+                 "S-1": ["dsTt[1]", "ue[7]"]}
+        for rule, aff in broad.items():
+            assert S6.outside_diffs(ref, ev, aff) == []          # the bare comparison would have "passed"
+            try:
+                S6.outside_scope(ref, ev, aff)
+                raise AssertionError(f"{rule}: {aff} accepted")
+            except S6.Refused as ex:
+                assert rule in str(ex), (rule, str(ex))
+        a = S6.outside_scope(ref, ev, ["ue[0]"])                 # one chain touched: two remain
+        assert a["slave_chains"]["unaffected_compared"] == [1, 10]
+        r = cli("outside", os.path.join(tmp, "ref"), "CFG-REF", os.path.join(tmp, "ev"), "CFG-EV", "0",
+                ",".join(broad["S-4"]), "--out", os.path.join(tmp, "rec"))
+        assert r.returncode == 2 and r.stdout.startswith("REFUSED") and "S-4" in r.stdout, r.stdout
+        assert not os.path.exists(os.path.join(tmp, "rec")) and "VERDICT" not in r.stdout
+    finally:
+        shutil.rmtree(tmp)
+
+
+@test("C6-6 provenance: commit, ini, generator, stack, node_map, leaf_versions; what cannot be established is null and "
+      "listed under 'missing', never fabricated")
+def _():
+    tmp, ref, ev = pair({"inifile": "m2s72.ini"})
+    try:
+        open(os.path.join(tmp, "ev", "stack.txt"), "w").write("simu5g_version_file: 1.8.1\nnascTime_commit: abc\n")
+        src = [("compared", os.path.join(tmp, "ev"), "CFG-EV", ev.sca_path, ev.vec_path),
+               ("reference", os.path.join(tmp, "ref"), "CFG-REF", ref.sca_path, ref.vec_path)]
+        p = S6.provenance("outside", src)
+        head = subprocess.run(["git", "-C", NASCTIME, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+        assert p["commit"] == head and isinstance(p["commit_dirty"], bool)
+        assert p["ini"] == {"m2s72.ini": {"path": os.path.join(M2, "m2s72.ini"), "sha256": S6.sha256(os.path.join(M2, "m2s72.ini"))}}
+        assert p["generator"] == {os.path.join(M2, "tools", "m2s72_gen.py"): S6.sha256(os.path.join(M2, "tools", "m2s72_gen.py"))}
+        assert p["stack"]["compared"]["record"] == {"simu5g_version_file": "1.8.1", "nascTime_commit": "abc"}
+        assert p["stack"]["reference"] is None
+        assert p["node_map"]["compared"] == {"sca": os.path.abspath(ev.sca_path), "sha256": S6.sha256(ev.sca_path)}
+        assert set(p["leaf_versions"]) == {"check_m2s72_stage6.py", "m2s72_compare.py", "m2s6_runs.py"}
+        other = os.path.join(tmp, "other")                       # an absolute inifile of another checkout, no generator
+        os.makedirs(other)
+        open(os.path.join(other, "m2s72.ini"), "w").write("[General]\n")
+        open(ref.sca_path, "a").close()
+        txt = open(ref.sca_path).read().replace("attr configname", f"attr inifile {other}/m2s72.ini\nattr configname", 1)
+        open(ref.sca_path, "w").write(txt)
+        q = S6.provenance("outside", src)
+        assert q["ini"][f"{other}/m2s72.ini"]["sha256"] == S6.sha256(os.path.join(other, "m2s72.ini"))
+        assert f"generator (reference): none found for {other}/m2s72.ini" in q["missing"], q["missing"]
+        open(ref.sca_path, "w").write(txt.replace(f"attr inifile {other}/m2s72.ini\n", ""))
+        assert set(S6.provenance("ar", src)["leaf_versions"]) >= {"check_m2s72_b.py", "check_m2s6.py", "m2s72_s6.py"}
+        assert p["missing"] == ["ini (reference): the .sca records no inifile", "stack (reference): no stack.txt with the runs"], p["missing"]
+        d = S6.digest_of("CFG-EV", "outside", [("OUT", "x", "FAIL", "d"), ("CK-out-u", "x", "PASS", "d")], "FAIL", {}, p)
+        assert {"config", "kind", "correctness", "performance", "mac_grammar_census", "stage6", "provenance"} == set(d)
+        assert d["correctness"]["gate_failures"] == ["OUT"] and d["correctness"]["rows"] == 2
+        assert d["performance"] == {} and d["mac_grammar_census"] is None
+        assert "NOT a complete shared-resource attribution" in d["stage6"]["scientific_boundary"]
+        assert d["stage6"]["pending_original_specification"] == S6.PENDING and "NC-ar-swap" in S6.PENDING
+    finally:
+        shutil.rmtree(tmp)
+
+
+@test("CLI: exit 0 PASS / 1 FAIL / 2 error or refusal / 3 NOT EVALUATED; --out writes <cfg>.check.txt and <cfg>.digest.json "
       "with provenance and refuses an existing directory")
 def _():
     tmp, ref, ev = pair()
@@ -327,9 +411,11 @@ def _():
         assert r.returncode == 0 and "VERDICT PASS" in r.stdout, r.stdout + r.stderr
         txt = open(os.path.join(out, "CFG-EV.check.txt")).read()
         dig = json.load(open(os.path.join(out, "CFG-EV.digest.json")))
-        assert "VERDICT PASS" in txt and "development level 2" in txt
-        assert dig["mode"] == "outside" and dig["verdict"] == "PASS" and len(dig["rows"]) == 3
-        assert set(dig["provenance"]["code"]) == set(S6.CODE) and len(dig["provenance"]["inputs"]) == 2
+        assert "per-run verdict: PASS" in txt and "development level 2" in txt and "CORRECTNESS (gates)" in txt
+        assert "SCOPE (outside the affected set)" in txt and "SCIENTIFIC BOUNDARY" in txt and "NOT a complete" in txt
+        assert dig["config"] == "CFG-EV" and dig["kind"] == "stage6-outside"
+        assert dig["correctness"] == {"gate_failures": [], "rows": 3, "row_status": {"PASS": 3}}
+        assert dig["stage6"]["mode"] == "outside" and dig["stage6"]["verdict"] == "PASS" and len(dig["stage6"]["rows"]) == 3
         r = cli("outside", R0, "CFG-REF", R1, "CFG-EV", "0", "dsTt[1]", "--out", out)
         assert r.returncode == 2 and "exists" in r.stderr, r.stderr
         open(os.path.join(ev.pdir, f"{NET}.gnb.pcapRecorder[0].pcapng"), "wb").write(b"z")
@@ -356,16 +442,20 @@ def _():
     assert r.returncode == 0 and r.stdout.strip() == "", r.stdout
 
 
-@test("boundaries: the entry starts no process, writes only its fresh --out directory and temporary copies, generates "
+@test("boundaries: the entry starts no process except read-only git queries (provenance), writes only its fresh --out directory and temporary copies, generates "
       "no configuration (no FI / CN / Block D / E definitions), never assigns S5N_ADAPTER_VALIDATED or the registry")
 def _():
     src = open(ENTRY).read()
-    assert "subprocess" not in src and "os.system" not in src
+    procs = re.findall(r"subprocess\.\w+\((.*)", src)
+    assert procs == ['["git", "-C", NASCTIME] + list(args), capture_output=True, text=True, timeout=30)'], procs
+    assert re.findall(r"_git\(([^)]*)\)", src) == ['*args', '"rev-parse", "HEAD"',
+                                                    '"status", "--porcelain", "--", "simulations/m2", "src/nasctime", ":!simulations/m2/results"'] \
+        and "os.system" not in src                      # read-only git queries only
     writes = [ln.strip() for ln in src.splitlines() if re.search(r"""open\(.*['"][wax]b?['"]""", ln)]
     assert len(writes) == 4, writes                     # two canary writes (temporary copy: write, restore); two records
     assert sum("open(p, \"wb\")" in w for w in writes) == 2 and sum("os.path.join(out" in w for w in writes) == 2, writes
     assert "S5N_ADAPTER_VALIDATED" not in src and "fgo_registry" not in src and "expect/" not in src
-    assert ".ini" not in src and not re.search(r"\b(FI|CN)-\d\s*[:=]", src)
+    assert not any(".ini" in w for w in writes) and not re.search(r"\b(FI|CN)-\d\s*[:=]", src)
 
 
 def main():
