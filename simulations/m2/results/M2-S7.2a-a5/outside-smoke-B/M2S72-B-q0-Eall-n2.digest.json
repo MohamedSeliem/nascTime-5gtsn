@@ -1,0 +1,305 @@
+{
+ "config": "M2S72-B-q0-Eall-n2",
+ "correctness": {
+  "gate_failures": [],
+  "row_status": {
+   "PASS": 3
+  },
+  "rows": 3
+ },
+ "kind": "stage6-outside",
+ "mac_grammar_census": null,
+ "performance": {},
+ "provenance": {
+  "commit": "fd09578e380ef6253c48ff7c0302397fec1d565e",
+  "commit_dirty": false,
+  "generator": {
+   "/tmp/claude-0/-home-user-nascTime-5gtsn/74ae9819-0e24-50b5-8ffd-ba337ada4f7b/scratchpad/a5/simulations/m2/tools/m2s72_gen.py": "9387bb6a90786b8c3eccc68779befbd125e2ab783d897223f09a3747fe83d9f0",
+   "/tmp/claude-0/-home-user-nascTime-5gtsn/74ae9819-0e24-50b5-8ffd-ba337ada4f7b/scratchpad/m2b4base/simulations/m2/tools/m2s72_gen.py": "9387bb6a90786b8c3eccc68779befbd125e2ab783d897223f09a3747fe83d9f0"
+  },
+  "ini": {
+   "/tmp/claude-0/-home-user-nascTime-5gtsn/74ae9819-0e24-50b5-8ffd-ba337ada4f7b/scratchpad/m2b4base/simulations/m2/m2s72.ini": {
+    "path": "/tmp/claude-0/-home-user-nascTime-5gtsn/74ae9819-0e24-50b5-8ffd-ba337ada4f7b/scratchpad/m2b4base/simulations/m2/m2s72.ini",
+    "sha256": "dfc8a7f7bb7cd1632c335c169cdbd3535e4e90a14b0d04882bb07b406aaf5505"
+   },
+   "m2s72.ini": {
+    "path": "/tmp/claude-0/-home-user-nascTime-5gtsn/74ae9819-0e24-50b5-8ffd-ba337ada4f7b/scratchpad/a5/simulations/m2/m2s72.ini",
+    "sha256": "dfc8a7f7bb7cd1632c335c169cdbd3535e4e90a14b0d04882bb07b406aaf5505"
+   }
+  },
+  "ini_note": "the file named by the run's .sca (attr inifile; relative names resolve in this checkout) and its generator beside it, hashed at evaluation time: the .sca records the name, not the content",
+  "inputs": {
+   "compared": {
+    "config": "M2S72-B-q0-Eall-n2",
+    "sca": "/tmp/claude-0/-home-user-nascTime-5gtsn/74ae9819-0e24-50b5-8ffd-ba337ada4f7b/scratchpad/a5dev/B/M2S72-B-q0-Eall-n2/M2S72-B-q0-Eall-n2/0.sca",
+    "sca_sha256": "67608e797dec57050f3978d559410660941a339fff98bb8ab1a5e3729c002077",
+    "vec": "/tmp/claude-0/-home-user-nascTime-5gtsn/74ae9819-0e24-50b5-8ffd-ba337ada4f7b/scratchpad/a5dev/B/M2S72-B-q0-Eall-n2/M2S72-B-q0-Eall-n2/0.vec",
+    "vec_sha256": "fac8cad4b448a637a9270d630e3cf02be92f70a8d46ff0f5b0292ac75d8e8f65"
+   },
+   "reference": {
+    "config": "M2S72-B-q0-Eall-n2",
+    "sca": "/tmp/claude-0/-home-user-nascTime-5gtsn/74ae9819-0e24-50b5-8ffd-ba337ada4f7b/scratchpad/a5dev/A/M2S72-B-q0-Eall-n2/M2S72-B-q0-Eall-n2/0.sca",
+    "sca_sha256": "492b0e60eff9c389915e006f4916e41a2c9343c5adad32d4f1d332f83b2a6547",
+    "vec": "/tmp/claude-0/-home-user-nascTime-5gtsn/74ae9819-0e24-50b5-8ffd-ba337ada4f7b/scratchpad/a5dev/A/M2S72-B-q0-Eall-n2/M2S72-B-q0-Eall-n2/0.vec",
+    "vec_sha256": "19ddbdb3f77e3850b00537319c4e9c852f5dbc8d5da5dcb1b341515391fb0528"
+   }
+  },
+  "leaf_versions": {
+   "check_m2s72_stage6.py": "19b21d054441259e421c3d7cda74979b65c2dac7e195885224889e1d820dee6d",
+   "m2s6_runs.py": "fa0684588f877523fcb667360bf34042b4fb5131b6337757ed6b7a6566692c3f",
+   "m2s72_compare.py": "f384aab8cd24c6fccff6f60e970317da5506630617fb631c6ab1eb1418adf018"
+  },
+  "missing": [
+   "stack (compared): no stack.txt with the runs",
+   "stack (reference): no stack.txt with the runs"
+  ],
+  "node_map": {
+   "compared": {
+    "sca": "/tmp/claude-0/-home-user-nascTime-5gtsn/74ae9819-0e24-50b5-8ffd-ba337ada4f7b/scratchpad/a5dev/B/M2S72-B-q0-Eall-n2/M2S72-B-q0-Eall-n2/0.sca",
+    "sha256": "67608e797dec57050f3978d559410660941a339fff98bb8ab1a5e3729c002077"
+   },
+   "reference": {
+    "sca": "/tmp/claude-0/-home-user-nascTime-5gtsn/74ae9819-0e24-50b5-8ffd-ba337ada4f7b/scratchpad/a5dev/A/M2S72-B-q0-Eall-n2/M2S72-B-q0-Eall-n2/0.sca",
+    "sha256": "492b0e60eff9c389915e006f4916e41a2c9343c5adad32d4f1d332f83b2a6547"
+   }
+  },
+  "python": "3.13.18",
+  "stack": {
+   "compared": null,
+   "reference": null
+  }
+ },
+ "stage6": {
+  "compared": "M2S72-B-q0-Eall-n2-0",
+  "level": "development level 2; not scientific evidence; Stage 6 acceptance deferred",
+  "mode": "outside",
+  "notes": {
+   "mac_grammar_census": "not applicable: Stage 6 reads no MAC log",
+   "performance": "no Stage 6 measurement is defined in the public specification"
+  },
+  "pending_original_specification": [
+   "FI-1 ... FI-8 and their affected sets",
+   "CN-1 ... CN-4",
+   "Block E negative controls",
+   "NC-ar-swap",
+   "shared-resource attribution of AR",
+   "CP3 protocol"
+  ],
+  "reference": "M2S72-B-q0-Eall-n2-0",
+  "rows": [
+   [
+    "OUT",
+    "M2S72-B-q0-Eall-n2-0 vs M2S72-B-q0-Eall-n2-0",
+    "PASS",
+    "affected ['ue[1]', 'dsTt[1]', 'talker[1]']; 42 files compared; excluded: PCAP 4, logs 14, vectors 16, scalar items 1164 (121 modules); compared: PCAP 11, logs 27, vectors 40, scalar items 2687; unaffected slave chains compared [0]; everything outside the affected set identical"
+   ],
+   [
+    "CK-out-u",
+    "M2S72-B-q0-Eall-n2",
+    "PASS",
+    "one byte of M2S72Bridge.dsTt[0].pcapRecorder[0].pcapng changed; predicted flagged; new differences ['pcap/M2S72Bridge.dsTt[0].pcapRecorder[0].pcapng: bytes differ']"
+   ],
+   [
+    "CK-out-a",
+    "M2S72-B-q0-Eall-n2",
+    "PASS",
+    "one byte of M2S72Bridge.dsTt[1].pcapRecorder[0].pcapng changed; predicted not flagged; new differences []"
+   ]
+  ],
+  "scientific_boundary": "AR here is the accepted I-5 rule: input / term consistency per Follow_Up and term family (every family with identical listed inputs is identical; delta(t) likewise). It is NOT a complete shared-resource attribution: which changed inputs count as shared resources, and how each difference is traced to one, are defined by the private design 7.2 and are not implemented.",
+  "scope": {
+   "affected": [
+    "ue[1]",
+    "dsTt[1]",
+    "talker[1]"
+   ],
+   "gate": "S-1 every declared affected path names at least one recorded module or file; S-2 at least one PCAP and one log file compared; S-3 at least one vector and one scalar item compared; S-4 at least one complete slave chain (ue[k], dsTt[k], talker[k]) outside the affected set compared",
+   "m2log": {
+    "compared": 27,
+    "excluded": [
+     "M2S72Bridge.dsTt[1].eth[0].measurementLayer.egress.csv",
+     "M2S72Bridge.dsTt[1].eth[0].measurementLayer.egress.port.csv",
+     "M2S72Bridge.dsTt[1].eth[0].measurementLayer.ingress.csv",
+     "M2S72Bridge.dsTt[1].eth[0].measurementLayer.ingress.port.csv",
+     "M2S72Bridge.dsTt[1].eth[1].measurementLayer.egress.csv",
+     "M2S72Bridge.dsTt[1].eth[1].measurementLayer.egress.port.csv",
+     "M2S72Bridge.dsTt[1].eth[1].measurementLayer.ingress.csv",
+     "M2S72Bridge.dsTt[1].eth[1].measurementLayer.ingress.port.csv",
+     "M2S72Bridge.dsTt[1].eth[1].trafficConditionerLayer.engine.pdelay.csv",
+     "M2S72Bridge.dsTt[1].eth[1].trafficConditionerLayer.monitor.monitor.csv",
+     "M2S72Bridge.dsTt[1].eth[1].trafficConditionerLayer.syncOut.sync.csv",
+     "M2S72Bridge.dsTt[1].eth[1].trafficConditionerLayer.ttClock.ttclock.csv",
+     "M2S72Bridge.talker[1].eth[0].measurementLayer.egress.csv",
+     "M2S72Bridge.talker[1].eth[0].measurementLayer.ingress.csv"
+    ]
+   },
+   "pcap": {
+    "compared": [
+     "M2S72Bridge.dsTt[0].pcapRecorder[0].pcapng",
+     "M2S72Bridge.dsTt[0].pcapRecorder[1].pcapng",
+     "M2S72Bridge.listener.pcapRecorder[0].pcapng",
+     "M2S72Bridge.nwTt.pcapRecorder[0].pcapng",
+     "M2S72Bridge.nwTt.pcapRecorder[1].pcapng",
+     "M2S72Bridge.talker[0].pcapRecorder[0].pcapng",
+     "M2S72Bridge.ue[0].pcapRecorder[0].pcapng",
+     "M2S72Bridge.upf.pcapRecorder[0].pcapng",
+     "M2S72Bridge.upf.pcapRecorder[1].pcapng",
+     "M2S72Bridge.upf.pcapRecorder[2].pcapng",
+     "M2S72Bridge.upf.pcapRecorder[3].pcapng"
+    ],
+    "excluded": [
+     "M2S72Bridge.dsTt[1].pcapRecorder[0].pcapng",
+     "M2S72Bridge.dsTt[1].pcapRecorder[1].pcapng",
+     "M2S72Bridge.talker[1].pcapRecorder[0].pcapng",
+     "M2S72Bridge.ue[1].pcapRecorder[0].pcapng"
+    ]
+   },
+   "refusal": [],
+   "scalar_items": {
+    "compared": 2687,
+    "excluded": 1164
+   },
+   "scalar_modules": {
+    "compared": 282,
+    "excluded": [
+     "M2S72Bridge.dsTt[1].bridging.directionReverser.join",
+     "M2S72Bridge.dsTt[1].bridging.directionReverser.reverser",
+     "M2S72Bridge.dsTt[1].bridging.interfaceRelay.learner",
+     "M2S72Bridge.dsTt[1].bridging.interfaceRelay.selector",
+     "M2S72Bridge.dsTt[1].eth[0]",
+     "M2S72Bridge.dsTt[1].eth[0].macLayer.fcsChecker",
+     "M2S72Bridge.dsTt[1].eth[0].macLayer.inboundEmitter",
+     "M2S72Bridge.dsTt[1].eth[0].macLayer.outboundEmitter",
+     "M2S72Bridge.dsTt[1].eth[0].macLayer.queue",
+     "M2S72Bridge.dsTt[1].eth[0].macLayer.server",
+     "M2S72Bridge.dsTt[1].eth[0].measurementLayer.egress",
+     "M2S72Bridge.dsTt[1].eth[0].measurementLayer.ingress",
+     "M2S72Bridge.dsTt[1].eth[0].phyLayer.inboundEmitter",
+     "M2S72Bridge.dsTt[1].eth[0].phyLayer.outboundEmitter",
+     "M2S72Bridge.dsTt[1].eth[0].phyLayer.phyHeaderChecker",
+     "M2S72Bridge.dsTt[1].eth[0].phyLayer.phyHeaderInserter",
+     "M2S72Bridge.dsTt[1].eth[0].phyLayer.receiver",
+     "M2S72Bridge.dsTt[1].eth[0].phyLayer.transmitter",
+     "M2S72Bridge.dsTt[1].eth[1]",
+     "M2S72Bridge.dsTt[1].eth[1].macLayer.fcsChecker",
+     "M2S72Bridge.dsTt[1].eth[1].macLayer.inboundEmitter",
+     "M2S72Bridge.dsTt[1].eth[1].macLayer.outboundEmitter",
+     "M2S72Bridge.dsTt[1].eth[1].macLayer.queue",
+     "M2S72Bridge.dsTt[1].eth[1].macLayer.server",
+     "M2S72Bridge.dsTt[1].eth[1].measurementLayer.egress",
+     "M2S72Bridge.dsTt[1].eth[1].measurementLayer.ingress",
+     "M2S72Bridge.dsTt[1].eth[1].phyLayer.inboundEmitter",
+     "M2S72Bridge.dsTt[1].eth[1].phyLayer.outboundEmitter",
+     "M2S72Bridge.dsTt[1].eth[1].phyLayer.phyHeaderChecker",
+     "M2S72Bridge.dsTt[1].eth[1].phyLayer.phyHeaderInserter",
+     "M2S72Bridge.dsTt[1].eth[1].phyLayer.receiver",
+     "M2S72Bridge.dsTt[1].eth[1].phyLayer.transmitter",
+     "M2S72Bridge.dsTt[1].eth[1].trafficConditionerLayer.engine",
+     "M2S72Bridge.dsTt[1].eth[1].trafficConditionerLayer.monitor",
+     "M2S72Bridge.dsTt[1].eth[1].trafficConditionerLayer.syncIn",
+     "M2S72Bridge.dsTt[1].eth[1].trafficConditionerLayer.syncOut",
+     "M2S72Bridge.dsTt[1].eth[1].trafficConditionerLayer.ttClock",
+     "M2S72Bridge.dsTt[1].ethernet.fcsChecker",
+     "M2S72Bridge.dsTt[1].ethernet.fcsInserter",
+     "M2S72Bridge.dsTt[1].ethernet.macHeaderChecker",
+     "M2S72Bridge.dsTt[1].ethernet.macHeaderInserter",
+     "M2S72Bridge.dsTt[1].ethernet.paddingInserter",
+     "M2S72Bridge.dsTt[1].ieee8021q.qTagHeaderChecker",
+     "M2S72Bridge.dsTt[1].ieee8021q.qTagHeaderInserter",
+     "M2S72Bridge.dsTt[1].ieee8021r.rTagHeaderChecker",
+     "M2S72Bridge.dsTt[1].ieee8021r.rTagHeaderInserter",
+     "M2S72Bridge.talker[1].app[0].io",
+     "M2S72Bridge.talker[1].app[0].source",
+     "M2S72Bridge.talker[1].app[0].tagger",
+     "M2S72Bridge.talker[1].app[1].io",
+     "M2S72Bridge.talker[1].app[1].source",
+     "M2S72Bridge.talker[1].app[1].tagger",
+     "M2S72Bridge.talker[1].app[2].io",
+     "M2S72Bridge.talker[1].app[2].sink",
+     "M2S72Bridge.talker[1].eth[0]",
+     "M2S72Bridge.talker[1].eth[0].macLayer.fcsChecker",
+     "M2S72Bridge.talker[1].eth[0].macLayer.inboundEmitter",
+     "M2S72Bridge.talker[1].eth[0].macLayer.outboundEmitter",
+     "M2S72Bridge.talker[1].eth[0].macLayer.queue",
+     "M2S72Bridge.talker[1].eth[0].macLayer.server",
+     "M2S72Bridge.talker[1].eth[0].measurementLayer.egress",
+     "M2S72Bridge.talker[1].eth[0].measurementLayer.ingress",
+     "M2S72Bridge.talker[1].eth[0].phyLayer.inboundEmitter",
+     "M2S72Bridge.talker[1].eth[0].phyLayer.outboundEmitter",
+     "M2S72Bridge.talker[1].eth[0].phyLayer.phyHeaderChecker",
+     "M2S72Bridge.talker[1].eth[0].phyLayer.phyHeaderInserter",
+     "M2S72Bridge.talker[1].eth[0].phyLayer.receiver",
+     "M2S72Bridge.talker[1].eth[0].phyLayer.transmitter",
+     "M2S72Bridge.talker[1].eth[0].trafficConditionerLayer.audit",
+     "M2S72Bridge.talker[1].ethernet.fcsChecker",
+     "M2S72Bridge.talker[1].ethernet.fcsInserter",
+     "M2S72Bridge.talker[1].ethernet.macHeaderChecker",
+     "M2S72Bridge.talker[1].ethernet.macHeaderInserter",
+     "M2S72Bridge.talker[1].ethernet.paddingInserter",
+     "M2S72Bridge.talker[1].ethernet.socketCommandProcessor",
+     "M2S72Bridge.talker[1].gptp",
+     "M2S72Bridge.talker[1].ieee8021q.qTagHeaderChecker",
+     "M2S72Bridge.talker[1].ieee8021q.qTagHeaderInserter",
+     "M2S72Bridge.talker[1].lo[0]",
+     "M2S72Bridge.talker[1].lo[0].lo",
+     "M2S72Bridge.talker[1].udp",
+     "M2S72Bridge.ue[1].bridging.directionReverser.join",
+     "M2S72Bridge.ue[1].bridging.directionReverser.reverser",
+     "M2S72Bridge.ue[1].bridging.interfaceRelay.learner",
+     "M2S72Bridge.ue[1].bridging.interfaceRelay.selector",
+     "M2S72Bridge.ue[1].cellularNic",
+     "M2S72Bridge.ue[1].cellularNic.channelModel[0]",
+     "M2S72Bridge.ue[1].cellularNic.mac",
+     "M2S72Bridge.ue[1].cellularNic.nrChannelModel[0]",
+     "M2S72Bridge.ue[1].cellularNic.nrMac",
+     "M2S72Bridge.ue[1].cellularNic.nrPhy",
+     "M2S72Bridge.ue[1].cellularNic.nrRlc-um-1-1.rx",
+     "M2S72Bridge.ue[1].cellularNic.nrRlc-um-1-1.tx",
+     "M2S72Bridge.ue[1].cellularNic.nrRlc-um-1-2.rx",
+     "M2S72Bridge.ue[1].cellularNic.nrRlc-um-1-2.tx",
+     "M2S72Bridge.ue[1].cellularNic.nrRlcMux",
+     "M2S72Bridge.ue[1].cellularNic.phy",
+     "M2S72Bridge.ue[1].cellularNic.rlcMux",
+     "M2S72Bridge.ue[1].eth[0]",
+     "M2S72Bridge.ue[1].eth[0].macLayer.fcsChecker",
+     "M2S72Bridge.ue[1].eth[0].macLayer.inboundEmitter",
+     "M2S72Bridge.ue[1].eth[0].macLayer.outboundEmitter",
+     "M2S72Bridge.ue[1].eth[0].macLayer.queue",
+     "M2S72Bridge.ue[1].eth[0].macLayer.server",
+     "M2S72Bridge.ue[1].eth[0].phyLayer.inboundEmitter",
+     "M2S72Bridge.ue[1].eth[0].phyLayer.outboundEmitter",
+     "M2S72Bridge.ue[1].eth[0].phyLayer.phyHeaderChecker",
+     "M2S72Bridge.ue[1].eth[0].phyLayer.phyHeaderInserter",
+     "M2S72Bridge.ue[1].eth[0].phyLayer.receiver",
+     "M2S72Bridge.ue[1].eth[0].phyLayer.transmitter",
+     "M2S72Bridge.ue[1].ethernet.fcsChecker",
+     "M2S72Bridge.ue[1].ethernet.fcsInserter",
+     "M2S72Bridge.ue[1].ethernet.macHeaderChecker",
+     "M2S72Bridge.ue[1].ethernet.macHeaderInserter",
+     "M2S72Bridge.ue[1].ethernet.paddingInserter",
+     "M2S72Bridge.ue[1].ethernet.socketCommandProcessor",
+     "M2S72Bridge.ue[1].ieee8021q.qTagHeaderChecker",
+     "M2S72Bridge.ue[1].ieee8021q.qTagHeaderInserter",
+     "M2S72Bridge.ue[1].lo[0]",
+     "M2S72Bridge.ue[1].lo[0].lo",
+     "M2S72Bridge.ue[1].udp"
+    ]
+   },
+   "slave_chains": {
+    "present": [
+     0,
+     1
+    ],
+    "unaffected_compared": [
+     0
+    ]
+   },
+   "sufficient": true,
+   "vectors": {
+    "compared": 40,
+    "excluded": 16
+   }
+  },
+  "verdict": "PASS"
+ }
+}

@@ -1,0 +1,22 @@
+M2-S7.2a Stage 6 entry, mode outside, of M2S72-B-q0-Eall-n2 (development level 2; not scientific evidence)
+arguments: outside /tmp/claude-0/-home-user-nascTime-5gtsn/74ae9819-0e24-50b5-8ffd-ba337ada4f7b/scratchpad/a5dev/A M2S72-B-q0-Eall-n2 /tmp/claude-0/-home-user-nascTime-5gtsn/74ae9819-0e24-50b5-8ffd-ba337ada4f7b/scratchpad/a5dev/C M2S72-B-q0-Eall-n2 0 ue[1],dsTt[1],talker[1] --canary --out results/M2-S7.2a-a5/outside-smoke-C
+
+CORRECTNESS (gates)
+  PASS            | OUT | M2S72-B-q0-Eall-n2-0 vs M2S72-B-q0-Eall-n2-0 | affected ['ue[1]', 'dsTt[1]', 'talker[1]']; 42 files compared; excluded: PCAP 4, logs 14, vectors 16, scalar items 1164 (121 modules); compared: PCAP 11, logs 27, vectors 40, scalar items 2687; unaffected slave chains compared [0]; everything outside the affected set identical
+  PASS            | CK-out-u | M2S72-B-q0-Eall-n2 | one byte of M2S72Bridge.dsTt[0].pcapRecorder[0].pcapng changed; predicted flagged; new differences ['pcap/M2S72Bridge.dsTt[0].pcapRecorder[0].pcapng: bytes differ']
+  PASS            | CK-out-a | M2S72-B-q0-Eall-n2 | one byte of M2S72Bridge.dsTt[1].pcapRecorder[0].pcapng changed; predicted not flagged; new differences []
+
+per-run verdict: PASS
+
+PERFORMANCE (measurements, never gates): none defined for Stage 6
+
+SCOPE (outside the affected set)
+  affected: ['ue[1]', 'dsTt[1]', 'talker[1]']
+  excluded: PCAP 4, logs 14, vectors 16, scalar items 1164 (121 modules); compared: PCAP 11, logs 27, vectors 40, scalar items 2687; unaffected slave chains compared [0]
+  gate: S-1 every declared affected path names at least one recorded module or file; S-2 at least one PCAP and one log file compared; S-3 at least one vector and one scalar item compared; S-4 at least one complete slave chain (ue[k], dsTt[k], talker[k]) outside the affected set compared
+
+SCIENTIFIC BOUNDARY
+  AR here is the accepted I-5 rule: input / term consistency per Follow_Up and term family (every family with identical listed inputs is identical; delta(t) likewise). It is NOT a complete shared-resource attribution: which changed inputs count as shared resources, and how each difference is traced to one, are defined by the private design 7.2 and are not implemented.
+  pending their original specification: FI-1 ... FI-8 and their affected sets, CN-1 ... CN-4, Block E negative controls, NC-ar-swap, shared-resource attribution of AR, CP3 protocol
+
+PROVENANCE: commit fd09578e380ef6253c48ff7c0302397fec1d565e; missing: ['stack (compared): no stack.txt with the runs', 'stack (reference): no stack.txt with the runs']
