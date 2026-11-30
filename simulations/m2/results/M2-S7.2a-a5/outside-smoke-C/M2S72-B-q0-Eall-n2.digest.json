@@ -11,7 +11,7 @@
  "mac_grammar_census": null,
  "performance": {},
  "provenance": {
-  "commit": "fd09578e380ef6253c48ff7c0302397fec1d565e",
+  "commit": "f33b74ee4daa1ecd1a08163c1591a27096891dd7",
   "commit_dirty": false,
   "generator": {
    "/tmp/claude-0/-home-user-nascTime-5gtsn/74ae9819-0e24-50b5-8ffd-ba337ada4f7b/scratchpad/a5/simulations/m2/tools/m2s72_gen.py": "9387bb6a90786b8c3eccc68779befbd125e2ab783d897223f09a3747fe83d9f0",
@@ -45,7 +45,7 @@
    }
   },
   "leaf_versions": {
-   "check_m2s72_stage6.py": "19b21d054441259e421c3d7cda74979b65c2dac7e195885224889e1d820dee6d",
+   "check_m2s72_stage6.py": "c1aede5214f9fcb1e3dfad1d31ceb8ff8480cbeee98d593638e5246525f72ede",
    "m2s6_runs.py": "fa0684588f877523fcb667360bf34042b4fb5131b6337757ed6b7a6566692c3f",
    "m2s72_compare.py": "f384aab8cd24c6fccff6f60e970317da5506630617fb631c6ab1eb1418adf018"
   },
@@ -113,7 +113,7 @@
     "dsTt[1]",
     "talker[1]"
    ],
-   "gate": "S-1 every declared affected path names at least one recorded module or file; S-2 at least one PCAP and one log file compared; S-3 at least one vector and one scalar item compared; S-4 at least one complete slave chain (ue[k], dsTt[k], talker[k]) outside the affected set compared",
+   "gate": "S-1 every declared affected path names at least one recorded module or file; S-2 at least one PCAP and one log file compared; S-3 at least one vector and one scalar item compared; S-4 at least one complete slave chain outside the affected set compared: for one k, ue[k], dsTt[k] and talker[k] each have a recorded PCAP in BOTH runs and none of them is touched by the affected set",
    "m2log": {
     "compared": 27,
     "excluded": [
@@ -286,8 +286,16 @@
     ]
    },
    "slave_chains": {
+    "complete_in_both": [
+     0,
+     1
+    ],
+    "incomplete": {},
     "present": [
      0,
+     1
+    ],
+    "touched": [
      1
     ],
     "unaffected_compared": [

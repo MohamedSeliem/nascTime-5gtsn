@@ -13,10 +13,10 @@ PERFORMANCE (measurements, never gates): none defined for Stage 6
 SCOPE (outside the affected set)
   affected: ['ue[1]', 'dsTt[1]', 'talker[1]']
   excluded: PCAP 4, logs 14, vectors 16, scalar items 1164 (121 modules); compared: PCAP 11, logs 27, vectors 40, scalar items 2687; unaffected slave chains compared [0]
-  gate: S-1 every declared affected path names at least one recorded module or file; S-2 at least one PCAP and one log file compared; S-3 at least one vector and one scalar item compared; S-4 at least one complete slave chain (ue[k], dsTt[k], talker[k]) outside the affected set compared
+  gate: S-1 every declared affected path names at least one recorded module or file; S-2 at least one PCAP and one log file compared; S-3 at least one vector and one scalar item compared; S-4 at least one complete slave chain outside the affected set compared: for one k, ue[k], dsTt[k] and talker[k] each have a recorded PCAP in BOTH runs and none of them is touched by the affected set
 
 SCIENTIFIC BOUNDARY
   AR here is the accepted I-5 rule: input / term consistency per Follow_Up and term family (every family with identical listed inputs is identical; delta(t) likewise). It is NOT a complete shared-resource attribution: which changed inputs count as shared resources, and how each difference is traced to one, are defined by the private design 7.2 and are not implemented.
   pending their original specification: FI-1 ... FI-8 and their affected sets, CN-1 ... CN-4, Block E negative controls, NC-ar-swap, shared-resource attribution of AR, CP3 protocol
 
-PROVENANCE: commit fd09578e380ef6253c48ff7c0302397fec1d565e; missing: ['stack (compared): no stack.txt with the runs', 'stack (reference): no stack.txt with the runs']
+PROVENANCE: commit f33b74ee4daa1ecd1a08163c1591a27096891dd7; missing: ['stack (compared): no stack.txt with the runs', 'stack (reference): no stack.txt with the runs']
