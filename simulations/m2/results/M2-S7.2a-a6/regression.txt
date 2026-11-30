@@ -1,0 +1,54 @@
+A6 regression (development level 2; not scientific evidence)
+python 3.13.18; SIMU5G_ROOT simu5g-1.8.1
+
+## local tier-0 replica on 565c8c1 (.github/workflows/tier0-python.yml suites at their declared lines)
+## (565c8c1 -> e98a618 changes only test_m2s72_a4a.py, test_m2s72_a6.py and the A6 record: none is a tier-0 suite or imported by one)
+OK   test_m2s72_a2.py: A-2 tests: 18 / 18 PASS (14s)
+OK   test_m2s72_a2probe.py: A-2 probe tests: 11 / 11 PASS (6s)
+OK   test_m2s72_a2v1.py: 10 / 10 PASS (13s)
+OK   test_m2s72_gen.py: generator negative tests: 67 PASS, 0 FAIL (2s)
+OK   test_m2s72s5.py: S5-1 tests: 38 / 38 PASS (18s)
+OK   test_m2s72s5_2.py: S5-2 tests: 28 / 28 PASS (1s)
+OK   test_m2s72s5_n2.py: S5 N = 2 tests: 19 / 19 PASS (23s)
+OK   test_m2s72s5_smoke.py: S5 smoke contract tests: 9 / 9 PASS (0s)
+OK   test_m2s72_a21.py: A-2.1 tests: 18 / 18 PASS, 0 PENDING, 0 FAIL (22s)
+OK   test_m2s72_a21_fixture.py: A-2.1 fixture-extractor tests: 14 / 14 PASS, 0 FAIL (2s)
+OK   test_tsnaf_compile.py: TSN AF compiler tests: 147 / 147 PASS, 0 FAIL; 37 compatibility cases reproduced (6s)
+OK   test_tsnaf_compile_tas.py: M2B-3 S-CFG/2 TAS compiler tests: 54 / 54 PASS, 0 FAIL (1s)
+OK   test_m2s72_e0vn21.py: WP-A1 e0vn21 tests: 52 / 52 PASS, 0 FAIL (38s)
+OK   test_m2s72_e0vn_batch.py: A3 E0v-N batch tests: 30 / 30 PASS, 0 FAIL (484s)
+OK   test_m2s72_a2d.py: A2 diagnostic tests: 17 / 17 PASS, 0 FAIL (4s)
+tier-0 local: 15 suites at their declared lines, 0 failed
+
+## suites not in tier 0, on 565c8c1 (A4a failed: it also pins the extended files)
+A4a tests: 12 / 13 PASS, 1 FAIL
+A4b tests: 15 / 15 PASS, 0 FAIL
+A5 Stage 6 tests: 20 / 20 PASS, 0 FAIL
+A6 staging tests: 20 / 20 PASS, 0 FAIL
+
+## suites not in tier 0, on e98a618 (after the strict A4a pin adjustment)
+A4a tests: 13 / 13 PASS, 0 FAIL
+A4b tests: 15 / 15 PASS, 0 FAIL
+A5 Stage 6 tests: 20 / 20 PASS, 0 FAIL
+A6 staging tests: 20 / 20 PASS, 0 FAIL
+
+## offline rehearsal of 565c8c1 (preparation; not Stage 9 acceptance)
+PREPARATION ONLY (A6): not Stage 8 / Stage 9 scientific acceptance; no simulation was run
+bundle: <scratch>/a6rb/nascTime-565c8c14ee32.bundle
+commit: 565c8c14ee32962e0e29e0927fe7a07ca298dc7e
+work: <scratch>/a6rw
+
+PASS | R-1 bundle manifest | bundle file equals its manifest
+PASS | R-2 git bundle verify | <scratch>/a6rb/nascTime-565c8c14ee32.bundle is okay
+PASS | R-2b the bundle's head is the recorded commit | bundle head ['565c8c14ee32962e0e29e0927fe7a07ca298dc7e'], recorded 565c8c14ee32962e0e29e0927fe7a07ca298dc7e
+PASS | R-2c the recorded commit is the expected commit | recorded 565c8c14ee32962e0e29e0927fe7a07ca298dc7e, expected 565c8c14ee32962e0e29e0927fe7a07ca298dc7e
+PASS | R-3 fresh clone at the recorded commit | HEAD 565c8c14ee32962e0e29e0927fe7a07ca298dc7e
+PASS | R-4 committed records equal records.manifest.sha256 | 7 files
+PASS | R-5 tools/m2s72_gen.py check | regenerated sha256 dfc8a7f7bb7cd1632c335c169cdbd3535e4e90a14b0d04882bb07b406aaf5505; committed dfc8a7f7bb7cd1632c335c169cdbd3535e4e90a14b0d04882bb07b406aaf5505:
+PASS | R-5 tools/m2s72s5_gen.py check | regenerated sha256 e563c489852db4cac7ad8562c97373e2379c8bd4029c7f1ebb9d2ace2ff96903; committed e563c489852db4cac7ad8562c97373e2379c8bd4029c7f1ebb9d2ace2ff96903:
+PASS | R-5 tools/m2s72s5e_gen.py check | regenerated sha256 62dcd602d6eaf3d06e5dbccf1d4c05c5ae16f018ed054960abb64cf0bc8644f3; committed 62dcd602d6eaf3d06e5dbccf1d4c05c5ae16f018ed054960abb64cf0bc8644f3:
+PASS | R-6 check/test_m2s72s5_smoke.py | S5 smoke contract tests: 9 / 9 PASS
+PASS | R-6 check/test_m2s72_gen.py | generator negative tests: 67 PASS, 0 FAIL
+
+rehearsal: VERIFIED (preparation; not Stage 9 acceptance)
+rehearse rc=0
