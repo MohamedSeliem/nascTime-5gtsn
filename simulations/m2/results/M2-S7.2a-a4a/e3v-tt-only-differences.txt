@@ -1,0 +1,85 @@
+# tools/m2s72s5e_gen.py twins: every effective difference of each E3v combined configuration from its TT-only twin (opp_run -q runconfig; no simulation)
+# stack: OMNeT++ Version: 6.5.0 / INET 4.7.0 / Simu5G 1.8.1 (unmodified, 7477d266); m2s72s5e.ini sha256 107e418f4179109bfe29be132c7c90d5b567acb5bbd0e9108bc8555356f5718f
+== M2S72-E3v-q0-n2 vs M2S72-B-q0-Eall-n2 (TT-only twin): 20 effective entries differ
+  [HARQ16] *.gnb1.cellularNic.mac.harqProcesses
+      combined '16' | TT-only None | path-only twin '16'
+  [DL load to UE 1 (Block H)] *.listener.app[5].io.remoteAddress
+      combined '"talker[1]"' | TT-only '"talker[2]"' | path-only twin '"talker[1]"'
+  [DL load to UE 1 (Block H)] *.listener.app[5].source.initialProductionOffset
+      combined '0.3s + 500us' | TT-only '0.1s + 5ms * 0' | path-only twin '0.3s + 500us'
+  [DL load to UE 1 (Block H)] *.listener.app[5].source.packetLength
+      combined '1400B' | TT-only '100B' | path-only twin '1400B'
+  [DL load to UE 1 (Block H)] *.listener.app[5].source.productionInterval
+      combined '0.25ms' | TT-only '20ms' | path-only twin '0.25ms'
+  [DL load to UE 1 (Block H)] *.listener.app[5].tagger.pcp
+      combined '0' | TT-only '5' | path-only twin '0'
+  [DL load to UE 1 (Block H)] *.listener.numApps
+      combined '6' | TT-only '5' | path-only twin '6'
+  [UL load of UE 1 (Block H)] *.talker[1].app[3].io.interface
+      combined '"eth0"' | TT-only None | path-only twin '"eth0"'
+  [UL load of UE 1 (Block H)] *.talker[1].app[3].io.remoteAddress
+      combined '"listener"' | TT-only None | path-only twin '"listener"'
+  [UL load of UE 1 (Block H)] *.talker[1].app[3].source.initialProductionOffset
+      combined '0.1s + 500us' | TT-only None | path-only twin '0.1s + 500us'
+  [UL load of UE 1 (Block H)] *.talker[1].app[3].source.packetLength
+      combined '1400B' | TT-only None | path-only twin '1400B'
+  [UL load of UE 1 (Block H)] *.talker[1].app[3].source.packetRepresentation
+      combined '"applicationPacket"' | TT-only None | path-only twin '"applicationPacket"'
+  [UL load of UE 1 (Block H)] *.talker[1].app[3].source.productionInterval
+      combined '0.25ms' | TT-only None | path-only twin '0.25ms'
+  [UL load of UE 1 (Block H)] *.talker[1].app[3].tagger.encapsulationProtocols
+      combined '["ieee8021qctag"]' | TT-only None | path-only twin '["ieee8021qctag"]'
+  [UL load of UE 1 (Block H)] *.talker[1].app[3].tagger.pcp
+      combined '0' | TT-only None | path-only twin '0'
+  [UL load of UE 1 (Block H)] *.talker[1].app[3].tagger.typename
+      combined '"PacketTagger"' | TT-only None | path-only twin '"PacketTagger"'
+  [UL load of UE 1 (Block H)] *.talker[1].app[3].tagger.vlanId
+      combined '42' | TT-only None | path-only twin '42'
+  [UL load of UE 1 (Block H)] *.talker[1].app[3].typename
+      combined '"EthernetSourceApp"' | TT-only None | path-only twin '"EthernetSourceApp"'
+  [UL load of UE 1 (Block H)] *.talker[1].numApps
+      combined '4' | TT-only None | path-only twin '4'
+  [HARQ16] *.ue[*].cellularNic.nrMac.harqProcesses
+      combined '16' | TT-only None | path-only twin '16'
+== M2S72-E3v-q0-n4 vs M2S72-B-q0-Eall-n4 (TT-only twin): 20 effective entries differ
+  [HARQ16] *.gnb1.cellularNic.mac.harqProcesses
+      combined '16' | TT-only None | path-only twin '16'
+  [DL load to UE 1 (Block H)] *.listener.app[9].io.remoteAddress
+      combined '"talker[1]"' | TT-only '"talker[4]"' | path-only twin '"talker[1]"'
+  [DL load to UE 1 (Block H)] *.listener.app[9].source.initialProductionOffset
+      combined '0.3s + 500us' | TT-only '0.1s + 5ms * 0' | path-only twin '0.3s + 500us'
+  [DL load to UE 1 (Block H)] *.listener.app[9].source.packetLength
+      combined '1400B' | TT-only '100B' | path-only twin '1400B'
+  [DL load to UE 1 (Block H)] *.listener.app[9].source.productionInterval
+      combined '0.25ms' | TT-only '20ms' | path-only twin '0.25ms'
+  [DL load to UE 1 (Block H)] *.listener.app[9].tagger.pcp
+      combined '0' | TT-only '5' | path-only twin '0'
+  [DL load to UE 1 (Block H)] *.listener.numApps
+      combined '10' | TT-only '9' | path-only twin '10'
+  [UL load of UE 1 (Block H)] *.talker[1].app[3].io.interface
+      combined '"eth0"' | TT-only None | path-only twin '"eth0"'
+  [UL load of UE 1 (Block H)] *.talker[1].app[3].io.remoteAddress
+      combined '"listener"' | TT-only None | path-only twin '"listener"'
+  [UL load of UE 1 (Block H)] *.talker[1].app[3].source.initialProductionOffset
+      combined '0.1s + 500us' | TT-only None | path-only twin '0.1s + 500us'
+  [UL load of UE 1 (Block H)] *.talker[1].app[3].source.packetLength
+      combined '1400B' | TT-only None | path-only twin '1400B'
+  [UL load of UE 1 (Block H)] *.talker[1].app[3].source.packetRepresentation
+      combined '"applicationPacket"' | TT-only None | path-only twin '"applicationPacket"'
+  [UL load of UE 1 (Block H)] *.talker[1].app[3].source.productionInterval
+      combined '0.25ms' | TT-only None | path-only twin '0.25ms'
+  [UL load of UE 1 (Block H)] *.talker[1].app[3].tagger.encapsulationProtocols
+      combined '["ieee8021qctag"]' | TT-only None | path-only twin '["ieee8021qctag"]'
+  [UL load of UE 1 (Block H)] *.talker[1].app[3].tagger.pcp
+      combined '0' | TT-only None | path-only twin '0'
+  [UL load of UE 1 (Block H)] *.talker[1].app[3].tagger.typename
+      combined '"PacketTagger"' | TT-only None | path-only twin '"PacketTagger"'
+  [UL load of UE 1 (Block H)] *.talker[1].app[3].tagger.vlanId
+      combined '42' | TT-only None | path-only twin '42'
+  [UL load of UE 1 (Block H)] *.talker[1].app[3].typename
+      combined '"EthernetSourceApp"' | TT-only None | path-only twin '"EthernetSourceApp"'
+  [UL load of UE 1 (Block H)] *.talker[1].numApps
+      combined '4' | TT-only None | path-only twin '4'
+  [HARQ16] *.ue[*].cellularNic.nrMac.harqProcesses
+      combined '16' | TT-only None | path-only twin '16'
+TT-only twin differences: every one classified (HARQ16 or the Block H load of UE 1)
