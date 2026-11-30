@@ -680,6 +680,7 @@ def _():
 
 
 A6_FILES = {"simulations/m2/m2s72s5n.sh": "M", "simulations/m2/check/m2s72_e0vn_batch.py": "M",
+            "simulations/m2/check/test_m2s72_a4a.py": "M",
             "simulations/m2/check/test_m2s72_a4b.py": "M", "simulations/m2/check/test_m2s72_a5.py": "M",
             "docs/migration/document-index.md": "M", "docs/migration/a6-executor-runbook.md": "A",
             "simulations/m2/check/m2s72_closure.py": "A", "simulations/m2/check/test_m2s72_a6.py": "A",
