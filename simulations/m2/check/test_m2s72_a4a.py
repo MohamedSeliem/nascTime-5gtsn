@@ -55,6 +55,29 @@ def run(*args, cwd=M2):
     return subprocess.run([sys.executable, "-B"] + list(args), cwd=cwd, capture_output=True, text=True)
 
 
+A4A_FILE_SHA = "107e418f4179109bfe29be132c7c90d5b567acb5bbd0e9108bc8555356f5718f"   # m2s72s5e.ini as merged by A4a (PR #21)
+SUCCESSOR = {"verify-e3v.txt": "e3v-regression-verify.txt", "e3v-tt-only-differences.txt": "e3v-regression-twins.txt"}
+
+
+def record_holds(name):
+    """the A4a record of record (unchanged historical evidence) holds for the COMMITTED m2s72s5e.ini: either it was
+    recorded for the committed file, or (after the append-only A4b extension) it is still the A4a baseline (recorded for
+    A4A_FILE_SHA) AND the A4b regression record of the committed file has exactly the same outcome lines. Returns the
+    A4a record text; raises AssertionError otherwise."""
+    t = open(os.path.join(REC, name)).read()
+    cur = sha(os.path.join(M2, "m2s72s5e.ini"))
+    if f"m2s72s5e.ini sha256 {cur}" in t:
+        return t
+    assert f"m2s72s5e.ini sha256 {A4A_FILE_SHA}" in t, f"{name}: neither for the committed file nor the A4a baseline"
+    rp = os.path.join(M2, "results", "M2-S7.2a-a4b", SUCCESSOR[name])
+    assert os.path.exists(rp), f"{name}: m2s72s5e.ini changed but no regression record {SUCCESSOR[name]}"
+    r = open(rp).read()
+    assert f"m2s72s5e.ini sha256 {cur}" in r and f"A4a baseline: m2s72s5e.ini sha256 {A4A_FILE_SHA}" in r, f"{rp}: not for the committed file"
+    stack = lambda x: next(i for i, l in enumerate(x.splitlines()) if l.startswith("# stack:"))    # noqa: E731
+    assert t.splitlines()[stack(t) + 1:] == r.splitlines()[stack(r) + 1:], f"{SUCCESSOR[name]}: outcomes differ from the A4a baseline"
+    return t
+
+
 def sha(path):
     import hashlib
     return hashlib.sha256(open(path, "rb").read()).hexdigest()
@@ -108,7 +131,9 @@ def _():
     text = open(p).read()
     assert text.count("\ninclude m2s72s5.ini\n") == 1 and "include m2s72.ini" not in text
     sec = sections(p)
-    assert list(sec) == E3V, list(sec)
+    # A4b appends the E1-idle sections after these (the file's single owner, m2s72s5e_gen.py); E3v stays first and exact
+    assert [x for x in sec if x.startswith("M2S72-E3v")] == E3V and list(sec)[:3] == E3V, list(sec)
+    sec = {k: v for k, v in sec.items() if k in E3V}
     acc = set(re.findall(r"^\[Config ([^\]]+)\]", open(os.path.join(M2, "m2s72.ini")).read() +
                          open(os.path.join(M2, "m2s72s5.ini")).read(), re.M))
     assert not acc & set(sec)
@@ -194,12 +219,12 @@ def _():
 def _():
     t = open(os.path.join(REC, "verify-e3v.txt")).read()
     assert "Version: 6.5.0" in t and "INET 4.7.0" in t and "Simu5G 1.8.1" in t
-    assert f"m2s72s5e.ini sha256 {sha(os.path.join(M2, 'm2s72s5e.ini'))}" in t, "record not for the committed file"
+    assert record_holds("verify-e3v.txt") == t, "record not for the committed file"
     lines = [l for l in t.splitlines() if l and not l.startswith("#")]
     checks = [l for l in lines if ": yes" in l or ": NO" in l]
     assert len(checks) == 9 and all(l.endswith(": yes") for l in checks), checks
     tw = open(os.path.join(REC, "e3v-tt-only-differences.txt")).read()
-    assert f"m2s72s5e.ini sha256 {sha(os.path.join(M2, 'm2s72s5e.ini'))}" in tw, "twin record not for the committed file"
+    assert record_holds("e3v-tt-only-differences.txt") == tw, "twin record not for the committed file"
     for n in (2, 4):
         assert f"== M2S72-E3v-q0-n{n} vs M2S72-B-q0-Eall-n{n} (TT-only twin): 20 effective entries differ" in tw, n
     assert tw.count("[HARQ16]") == 4 and tw.count("[DL load to UE 1 (Block H)]") == 12 and tw.count("[UL load of UE 1 (Block H)]") == 24
