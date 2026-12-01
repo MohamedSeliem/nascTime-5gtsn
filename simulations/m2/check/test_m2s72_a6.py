@@ -693,16 +693,24 @@ A6_FILES = {"simulations/m2/m2s72s5n.sh": "M", "simulations/m2/check/m2s72_e0vn_
             ".github/workflows/tier0-python.yml": "M", "docs/migration/ci-1-tier0-suites.md": "A"}
 
 
+# The inventory covers the paths that hold what this boundary protects (configurations, inis, sources, experiments,
+# verdict and historical records, CI). Release integration outside them (the root build files, bin/, release
+# packaging: R2-1 onwards) is not an A6 change and is not inventoried here.
+A6_SCOPE = ("src/", "simulations/m1/", "simulations/m2/", "simulations/results/", "simulations/nt_results.sh",
+            "docs/migration/", ".github/", "ci/")
+
+
 def a6_inventory_extra(name_status, untracked):
-    """(undeclared or wrongly-typed changes, all changes) from `git diff --name-status` and untracked files; this
-    batch's own regression records (results/M2-S7.2a-a6/) are allowed"""
+    """(undeclared or wrongly-typed changes, all changes) within A6_SCOPE, from `git diff --name-status` and
+    untracked files; this batch's own regression records (results/M2-S7.2a-a6/) are allowed"""
     got = {ln.split("\t")[-1]: ln.split("\t")[0][0] for ln in name_status.splitlines() if ln}
     for ln in name_status.splitlines():                   # a rename or copy also changes its source path
         w = ln.split("\t")
         if len(w) == 3:
             got.setdefault(w[1], w[0][0])
     got.update({f: "A" for f in untracked.split() if f})
-    got = {f: st for f, st in got.items() if not f.startswith("simulations/m2/results/M2-S7.2a-a6/")}
+    got = {f: st for f, st in got.items() if not f.startswith("simulations/m2/results/M2-S7.2a-a6/")
+           and f.startswith(A6_SCOPE)}
     return {f: st for f, st in got.items() if A6_FILES.get(f) != st}, got
 
 
@@ -779,6 +787,11 @@ def _():
                                ("R100\tsimulations/m2/tools/m2s72_gen.py\tsimulations/m2/tools/x.py", "", "simulations/m2/tools/m2s72_gen.py")):
         extra, _ = a6_inventory_extra(ok + "\n" + ns, untracked)
         assert bad in extra, (ns, untracked, extra)
+    assert all(f.startswith(A6_SCOPE) for f in A6_FILES), "a declared A6 file outside the inventoried scope"
+    extra, got = a6_inventory_extra(ok + "\nM\tMakefile\nM\tbin/nasctime\nA\tbin/nasctime-smoke", "INSTALL.md")
+    assert extra == {} and "Makefile" not in got, extra                  # outside the scope: not an A6 change
+    extra, _ = a6_inventory_extra(ok + "\nM\tMakefile\nM\tsimulations/m2/omnetpp.ini", "")
+    assert extra == {"simulations/m2/omnetpp.ini": "M"}, extra           # inside it: still rejected
     wrong = ok.replace("M\t.github/workflows/tier0-python.yml", "A\t.github/workflows/tier0-python.yml")
     extra, _ = a6_inventory_extra(wrong, "")
     assert extra == {".github/workflows/tier0-python.yml": "A"}, extra
