@@ -1,17 +1,41 @@
-#!/usr/bin/env sh
+#!/usr/bin/env bash
 #
-# nasctime_dbg -- run a nascTime simulation with the debug shared library.
-# Locates the dependencies from the NASCTIME_ROOT / SIMU5G_ROOT / INET_ROOT
-# environment variables (exported by sourcing each project's own setenv).
+# nasctime_dbg -- run a nascTime 2.0 simulation with the debug shared library (libnasctime_dbg).
+# Locates the dependencies from the NASCTIME_ROOT / SIMU5G_ROOT / INET_ROOT environment variables
+# (exported by sourcing each project's own setenv).
+#
+# NED search path: src (nasctime.tt, nasctime.m2), simulations (the M1 / M2 networks), Simu5G and INET.
+# The legacy v1 packages are kept in the tree but are not part of nascTime 2.0: they do not load on
+# Simu5G 1.8.1, so they are excluded from the NED search (-x). Any -x / --ned-exclusions given by the
+# user is merged with this list. NASCTIME_NED_EXCLUDE overrides the list (empty: exclude nothing).
 
 NASCTIME_ROOT=${NASCTIME_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}
 NASCTIME_SRC=$NASCTIME_ROOT/src
-COMMAND_LINE_OPTIONS="-n $NASCTIME_SRC:$NASCTIME_ROOT/tests:$NASCTIME_ROOT/simulations:$SIMU5G_ROOT/src:$INET_ROOT/src"
+NED_EXCLUDE=${NASCTIME_NED_EXCLUDE-"nasctime.nodes;nasctime.simulations.demos;nasctime.tests"}
 
-if [ -f $NASCTIME_SRC/libnasctime_dbg.so -o -f $NASCTIME_SRC/libnasctime_dbg.dll -o -f $NASCTIME_SRC/libnasctime_dbg.dylib ]; then
-  opp_run_dbg -l $NASCTIME_SRC/nasctime $COMMAND_LINE_OPTIONS "$@"
-elif [ -x $NASCTIME_SRC/nasctime_dbg -o -x $NASCTIME_SRC/nasctime_dbg.exe ]; then
-  $NASCTIME_SRC/nasctime_dbg $COMMAND_LINE_OPTIONS "$@"
+for v in SIMU5G_ROOT INET_ROOT; do
+  if [ -z "${!v}" ] || [ ! -d "${!v}/src" ]; then
+    echo "nasctime_dbg: $v is not set or is not a source tree (source its setenv first)" >&2
+    exit 1
+  fi
+done
+
+args=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -x) [ $# -ge 2 ] || { echo "nasctime_dbg: -x needs a value" >&2; exit 1; }
+        NED_EXCLUDE="${NED_EXCLUDE:+$NED_EXCLUDE;}$2"; shift 2 ;;
+    -x*) NED_EXCLUDE="${NED_EXCLUDE:+$NED_EXCLUDE;}${1#-x}"; shift ;;
+    --ned-exclusions=*) NED_EXCLUDE="${NED_EXCLUDE:+$NED_EXCLUDE;}${1#--ned-exclusions=}"; shift ;;
+    *) args+=("$1"); shift ;;
+  esac
+done
+
+OPTS=(-n "$NASCTIME_SRC:$NASCTIME_ROOT/simulations:$SIMU5G_ROOT/src:$INET_ROOT/src")
+[ -n "$NED_EXCLUDE" ] && OPTS+=(-x "$NED_EXCLUDE")
+
+if [ -f "$NASCTIME_SRC/libnasctime_dbg.so" ] || [ -f "$NASCTIME_SRC/libnasctime_dbg.dll" ] || [ -f "$NASCTIME_SRC/libnasctime_dbg.dylib" ]; then
+  exec opp_run_dbg -l "$NASCTIME_SRC/nasctime" "${OPTS[@]}" "${args[@]}"
 else
   echo "nasctime_dbg: libnasctime_dbg.so not found in $NASCTIME_SRC -- build nascTime first (make MODE=debug)" >&2
   exit 1
