@@ -31,6 +31,7 @@ import check_m2s72_stage6 as S6  # noqa: E402
 B, CMP, NET = S6.B, S6.CMP, S6.R.NET
 ENTRY = os.path.join(HERE, "check_m2s72_stage6.py")
 BASE_COMMIT = "ee18880"                      # m2/continuation at the start of A5 (PR #23 merged)
+# CI-1: .github/workflows/tier0-python.yml is the one authorised workflow change (every other .github path stays pinned)
 UNCHANGED = ["simulations/m2/m2s72.ini", "simulations/m2/m2s72s5.ini", "simulations/m2/m2s72s5e.ini",
              "simulations/m2/omnetpp.ini", "simulations/m2/tools", "simulations/m2/scfg",
              "simulations/m2/check/check_m2s72_b.py", "simulations/m2/check/m2s72_compare.py",
@@ -42,7 +43,8 @@ UNCHANGED = ["simulations/m2/m2s72.ini", "simulations/m2/m2s72s5.ini", "simulati
              "simulations/m2/check/m2s72_fgo_registry.json", "simulations/m2/check/expect",
              "simulations/m2/check/fixtures", "simulations/m2/m2s72.sh", "simulations/m2/m2s72s5.sh",
              "simulations/m2/m2s72a2v1.sh", "simulations/m1/check/check_v181.py",
-             "simulations/m2/results/M2-S7.2a-a4a", "simulations/m2/results/M2-S7.2a-a4b", "src", ".github"]
+             "simulations/m2/results/M2-S7.2a-a4a", "simulations/m2/results/M2-S7.2a-a4b", "src", ".github",
+             ":(exclude).github/workflows/tier0-python.yml"]
 RESULTS = []
 
 # A6 (decision A6-D2, B2 C7-6): m2s72s5n.sh and m2s72_e0vn_batch.py are extended by A6. They must be unchanged up to the
@@ -524,6 +526,41 @@ def _():
     assert sum("open(p, \"wb\")" in w for w in writes) == 2 and sum("os.path.join(out" in w for w in writes) == 2, writes
     assert "S5N_ADAPTER_VALIDATED" not in src and "fgo_registry" not in src and "expect/" not in src
     assert not any(".ini" in w for w in writes) and not re.search(r"\b(FI|CN)-\d\s*[:=]", src)
+
+
+# CI-1 (maintainer approval, 1 Dec 2026): the only .github path excepted from the pin above is the tier-0 workflow, which
+# CI-1 extends with this suite. The control below replays the pin's exact pathspec in a scratch repository.
+@test("CI-1 negative controls: the pin excepts only .github/workflows/tier0-python.yml; a modified, deleted or renamed "
+      "other .github file and a modified pinned non-.github path are still rejected")
+def _():
+    d = tempfile.mkdtemp()
+    try:
+        def g(*a):
+            return subprocess.run(["git", "-C", d] + list(a), capture_output=True, text=True, check=True).stdout
+        g("init", "-q")
+        g("config", "user.email", "t@t")
+        g("config", "user.name", "t")
+        files = [".github/workflows/tier0-python.yml", ".github/workflows/tier1-full-stack.yml", ".github/CODEOWNERS", "src/x.cc"]
+        for f in files:
+            os.makedirs(os.path.dirname(os.path.join(d, f)), exist_ok=True)
+            open(os.path.join(d, f), "w").write("base\n")
+        g("add", "-A")
+        g("commit", "-q", "-m", "base")
+        pin = lambda: g("diff", "--name-only", "--diff-filter=MDRTCU", "HEAD", "--", *UNCHANGED).split()  # noqa: E731
+        for f in files:
+            open(os.path.join(d, f), "a").write("changed\n")
+            got = pin()
+            assert got == ([] if f == ".github/workflows/tier0-python.yml" else [f]), (f, got)
+            g("checkout", "-q", "--", f)
+        os.remove(os.path.join(d, ".github/CODEOWNERS"))
+        assert pin() == [".github/CODEOWNERS"], pin()
+        g("checkout", "-q", "--", ".github/CODEOWNERS")
+        g("mv", ".github/workflows/tier1-full-stack.yml", ".github/workflows/renamed.yml")
+        assert pin() == [".github/workflows/renamed.yml"], pin()          # a rename is reported (by its new name)
+        assert ".github" in UNCHANGED and ":(exclude).github/workflows/tier0-python.yml" in UNCHANGED
+        assert [u for u in UNCHANGED if u.startswith(":(exclude)")] == [":(exclude).github/workflows/tier0-python.yml"]
+    finally:
+        shutil.rmtree(d)
 
 
 def main():
