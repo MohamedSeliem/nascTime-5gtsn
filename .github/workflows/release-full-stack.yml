@@ -1,0 +1,117 @@
+# Release full-stack check: dependency build and linkage verification for nascTime 2.0. No simulation is executed.
+#
+# Builds the pinned OMNeT++ 6.5.0 / INET 4.7.0 / unmodified Simu5G 1.8.1 stack (Nix and opp_env as pinned in
+# ci/tier1/pins.env, the approved lock; release builds only), builds nascTime (src/libnasctime.so with the top-level make,
+# and the research-runner library libnasctime_m2), and validates binaries, linkage, the single C++ runtime and RUNPATH
+# entries. It reuses the tier-1 scripts of the development branch; its verdict requires criteria C-1 .. C-12 and C-14 of
+# ci/tier1/py/evaluate.py. The development branch's A2-V1 wrapper suite (C-13) belongs to the research evaluation and is
+# not part of this check.
+#
+# Trigger: pull requests targeting master that are not drafts, or that carry the label `tier1:run`. Any other label
+# never starts a run. Read-only token, no secrets, no caches, pinned actions.
+
+name: release-full-stack
+
+on:
+  pull_request:
+    branches: [master]
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
+
+permissions:
+  contents: read
+
+jobs:
+  fullstack:
+    name: Release - full-stack build and linkage (no simulation)
+    if: >-
+      github.repository == 'MohamedSeliem/nascTime-5gtsn' &&
+      (github.event.action != 'labeled' || github.event.label.name == 'tier1:run') &&
+      (!github.event.pull_request.draft || contains(github.event.pull_request.labels.*.name, 'tier1:run'))
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    concurrency:
+      group: release-full-stack-pr${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    defaults:
+      run:
+        shell: bash --noprofile --norc -euo pipefail {0}
+    env:
+      # Event values passed through the environment, never interpolated into scripts.
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
+    steps:
+      - name: Checkout (tested merge commit)
+        id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Identity, capacity, start gate, disk guard, approved lock
+        id: setup
+        timeout-minutes: 5
+        run: bash ci/tier1/steps/setup.sh
+      - name: Nix, opp_env, workspace, release assets, realisation (no build)
+        id: bootstrap
+        timeout-minutes: 45
+        run: bash ci/tier1/steps/bootstrap.sh
+      - name: Toolchain probe, manifest verification, adaptation screening
+        id: verify
+        timeout-minutes: 25
+        run: bash ci/tier1/steps/verify.sh
+      - name: Host C++ runtime (case A correction or case B clean host)
+        id: runtime
+        timeout-minutes: 25
+        run: bash ci/tier1/steps/runtime.sh
+      - name: Build OMNeT++ 6.5.0 (release) and SYS_LIBS gate
+        id: b_omnetpp
+        timeout-minutes: 25
+        run: bash ci/tier1/steps/build.sh omnetpp
+      - name: Build INET 4.7.0 (release)
+        id: b_inet
+        timeout-minutes: 50
+        run: bash ci/tier1/steps/build.sh inet
+      - name: Build Simu5G 1.8.1 (release)
+        id: b_simu5g
+        timeout-minutes: 25
+        run: bash ci/tier1/steps/build.sh simu5g
+      - name: Build nascTime (libnasctime.so with make, and libnasctime_m2)
+        id: b_nasctime
+        timeout-minutes: 12
+        run: bash ci/tier1/steps/build.sh nasctime
+      - name: Validate binaries, linkage, C++ runtime, RUNPATH (static inspection plus opp_run -v)
+        id: validate
+        timeout-minutes: 8
+        run: bash ci/tier1/steps/validate.sh
+      - name: Source changes caused by configuration and compilation
+        id: srcchanges
+        if: ${{ !cancelled() && steps.b_omnetpp.outcome == 'success' && steps.b_inet.outcome == 'success' && steps.b_simu5g.outcome == 'success' && steps.b_nasctime.outcome == 'success' }}
+        timeout-minutes: 10
+        run: bash ci/tier1/steps/srcchanges.sh
+      - name: Final lock gate
+        id: lockend
+        if: always()
+        timeout-minutes: 3
+        run: bash ci/tier1/steps/lockend.sh
+      - name: Installed sizes and local Nix builds
+        id: measure
+        if: always()
+        timeout-minutes: 8
+        run: bash ci/tier1/steps/measure.sh
+      - name: Terminate the guard and evaluate the criteria
+        id: evaluate
+        if: always()
+        timeout-minutes: 5
+        env:
+          STEP_OUTCOMES: ${{ toJSON(steps) }}
+        run: bash ci/tier1/steps/evaluate.sh
+      - name: Verdict
+        id: verdict
+        if: always()
+        timeout-minutes: 3
+        env:
+          STEP_OUTCOMES: ${{ toJSON(steps) }}
+        run: |
+          . ci/tier1/lib/common.sh
+          /usr/bin/python3 -I ci/tier1/py/release_verdict.py

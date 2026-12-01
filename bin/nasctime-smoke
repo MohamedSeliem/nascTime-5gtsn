@@ -1,0 +1,215 @@
+#!/usr/bin/env python3
+"""nasctime-smoke -- engineering smoke test of a nascTime 2.0 build (`make smoke`, `make tests`).
+
+Runs representative v2 scenarios for a short simulated time through bin/nasctime (the standard launcher, no extra
+options) and checks that the bridge components and traffic paths were actually exercised, not only that OMNeT++
+started. Not a validation of results.
+
+    bin/nasctime-smoke [--keep] [scenario ...]      scenarios: classes m1-bridge m2-gptp multi-ue tas
+                                                     ex-bridge ex-gptp-tc ex-multi-ue ex-tas ex-frer (default: all)
+The ex-* scenarios run the user examples (examples/<name>/omnetpp.ini, every configuration) and apply the checks of
+examples/summarize.py.
+
+Needs INET_ROOT, SIMU5G_ROOT and the OMNeT++ environment (each project's setenv) and a built src/libnasctime.so.
+Outputs go to a temporary directory (kept with --keep). Exit 0 when every check passes, 1 otherwise.
+"""
+import csv
+import glob
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+LAUNCHER = os.path.join(ROOT, "bin", "nasctime")
+LEGACY_CLASSES = ("DsTtTranslator", "NwTtTranslator", "GptpSideband", "TsnAf", "StaticBmca", "FrerReplicator",
+                  "FrerRecovery", "NrDcMux")
+V2_CLASSES = ("TtClock", "TtGateClock", "TtEpochGate", "TtPdelayEngine", "TtSyncIngress", "TtSyncEgress",
+              "TtTimestampProcessor", "TtSyncMonitor")
+
+
+def run(cwd, ini, cfg, limit, out):
+    t0 = time.time()
+    r = subprocess.run([LAUNCHER, "-u", "Cmdenv", "-f", ini, "-c", cfg, f"--sim-time-limit={limit}",
+                        f"--result-dir={out}", "--cmdenv-express-mode=true"], cwd=os.path.join(ROOT, cwd),
+                       capture_output=True, text=True)
+    log = r.stdout + r.stderr
+    ok = r.returncode == 0 and f"Simulation time limit reached -- at t={limit}" in log
+    return ok, log, time.time() - t0
+
+
+def scalars(out, cfg):
+    s = {}
+    for p in glob.glob(os.path.join(out, cfg, "*.sca")):
+        for line in open(p):
+            w = line.split()
+            if len(w) == 4 and w[0] == "scalar":
+                try:
+                    s[(w[1], w[2])] = float(w[3])
+                except ValueError:
+                    pass
+    return s
+
+
+def log_rows(out, cfg, name):
+    p = os.path.join(out, "m2log", f"{cfg}-0", name)        # module paths contain [k]: no glob here
+    return list(csv.DictReader(open(p))) if os.path.isfile(p) else None
+
+
+def gate_changes(out, cfg):
+    """{node: number of recorded gate-state values} over every transmission gate of every TT port"""
+    ids, cnt = {}, {}
+    for p in glob.glob(os.path.join(out, cfg, "*.vec")):
+        for line in open(p):
+            if line.startswith("vector ") and "gateState:vector" in line:
+                w = line.split()
+                ids[w[1]] = w[2].split(".")[1]
+            elif line[:1].isdigit():
+                i = line.split("\t", 1)[0]
+                if i in ids:
+                    cnt[ids[i]] = cnt.get(ids[i], 0) + 1
+    return cnt
+
+
+def corrected(rows):
+    c = [r for r in rows or [] if r.get("event") == "corrected"]
+    return len(c), sum(1 for r in c if int(r.get("Res") or 0) > 0 and r.get("cfOut") not in ("", "0"))
+
+
+# ------------------------------------------------------------------------------------------------- scenarios ---
+def sc_classes(tmp):
+    r = subprocess.run([LAUNCHER, "-h", "classes"], capture_output=True, text=True)
+    names = set(re.findall(r"nasctime::(\w+)", r.stdout))
+    return [("launcher -h classes exits 0", r.returncode == 0, f"rc {r.returncode}"),
+            ("v2 classes registered", set(V2_CLASSES) <= names, f"missing {sorted(set(V2_CLASSES) - names)}"),
+            ("no legacy v1 class in the library", not (names & set(LEGACY_CLASSES)), f"found {sorted(names & set(LEGACY_CLASSES))}")]
+
+
+def sc_m1_bridge(tmp):
+    """M1: native Ethernet PDU session bridge with the pass-through TTs, traffic in both directions"""
+    out = os.path.join(tmp, "m1")
+    ok, log, dt = run("simulations/m1", "omnetpp.ini", "S2", "1s", out)
+    s = scalars(out, "S2")
+    g = lambda m, n: s.get((f"M1Bridge.{m}", n), 0)  # noqa: E731
+    return [(f"M1 S2 runs to its time limit ({dt:.0f} s)", ok, log[-300:]),
+            ("DL: talker (behind UE / DS-TT) receives", g("talker.app[2].io", "packetReceived:count") > 0, ""),
+            ("UL: listener (behind UPF / NW-TT) receives", g("listener.app[2].io", "packetReceived:count") > 0, ""),
+            ("GTP-U carries the traffic (gNB and UPF)",
+             g("gnb1.udp", "packetReceived:count") > 0 and g("upf.udp", "packetReceived:count") > 0, ""),
+            ("frames cross both TTs", g("dsTt.bridging.interfaceRelay.learner", "incomingPackets:count") > 0
+             and g("nwTt.bridging.interfaceRelay.learner", "incomingPackets:count") > 0, "")]
+
+
+def sc_m2_gptp(tmp):
+    """M2: time-aware TTs: pdelay at the TT ports, NW-TT ingress, DS-TT egress correction of every Sync"""
+    out = os.path.join(tmp, "m2")
+    ok, log, dt = run("simulations/m2", "omnetpp.ini", "M2S5", "2s", out)
+    n, good = corrected(log_rows(out, "M2S5", "M1Bridge.dsTt.eth[1].trafficConditionerLayer.syncOut.sync.csv"))
+    ing = log_rows(out, "M2S5", "M1Bridge.nwTt.eth[1].trafficConditionerLayer.syncIn.sync.csv") or []
+    pd = log_rows(out, "M2S5", "M1Bridge.nwTt.eth[1].trafficConditionerLayer.engine.pdelay.csv") or []
+    return [(f"M2S5 runs to its time limit ({dt:.0f} s)", ok, log[-300:]),
+            ("NW-TT timestamps Syncs at ingress", sum(r["event"] == "sync" for r in ing) > 0, f"{len(ing)} rows"),
+            ("NW-TT pdelay engine measures", sum(r["event"] == "measure" for r in pd) > 0, f"{len(pd)} rows"),
+            ("DS-TT corrects every Sync it forwards (residence > 0, correctionField set)", n >= 5 and good == n,
+             f"{good} of {n}")]
+
+
+def sc_multi_ue(tmp):
+    """M2, two UEs / DS-TTs: per-DS-TT correction and data to both UEs, load on UE 1"""
+    out = os.path.join(tmp, "multi")
+    cfg = "M2S72-H-q0-Ca-n2"
+    ok, log, dt = run("simulations/m2", "m2s72.ini", cfg, "1s", out)
+    s = scalars(out, cfg)
+    res = [(f"{cfg} runs to its time limit ({dt:.0f} s)", ok, log[-300:])]
+    for k in (0, 1):
+        n, good = corrected(log_rows(out, cfg, f"M2S72Bridge.dsTt[{k}].eth[1].trafficConditionerLayer.syncOut.sync.csv"))
+        res.append((f"DS-TT {k} corrects its Syncs", n >= 3 and good == n, f"{good} of {n}"))
+        res.append((f"UE {k}: talker[{k}] receives data",
+                    s.get((f"M2S72Bridge.talker[{k}].app[2].io", "packetReceived:count"), 0) > 0, ""))
+    res.append(("UL: listener receives", s.get(("M2S72Bridge.listener.app[2].io", "packetReceived:count"), 0) > 0, ""))
+    return res
+
+
+def sc_tas(tmp):
+    """M2B: IEEE 802.1Qbv gates at the TT ports, driven by the TT gate clocks (TtGateClock)"""
+    out = os.path.join(tmp, "tas")
+    ok, log, dt = run("simulations/m2/m2b3", "tas.ini", "TAS-tt", "1s", out)
+    s = scalars(out, "TAS-tt")
+    gc = gate_changes(out, "TAS-tt")
+    return [(f"TAS-tt runs to its time limit ({dt:.0f} s)", ok, log[-300:]),
+            ("gates change state at NW-TT and both DS-TTs", all(gc.get(n, 0) > 1 for n in ("nwTt", "dsTt[0]", "dsTt[1]")),
+             str(gc)),
+            ("traffic crosses the gated bridge to both UEs",
+             all(s.get((f"M2S72Bridge.talker[{k}].app[2].io", "packetReceived:count"), 0) > 0 for k in (0, 1)), "")]
+
+
+EXAMPLE_CONFIGS = {"bridge": ("BridgeIdle", "BridgeLoaded"),
+                   "gptp-tc": ("NotTimeAware", "TimeAware", "UplinkNoCorrection", "UplinkTimeAware"),
+                   "multi-ue": ("MultiUe", "UeToUe"), "tas": ("TasOpen", "TasGated"),
+                   "frer": ("FrerTwoPaths", "FrerPathFailure", "FrerOff", "UplinkFrerTwoPaths",
+                            "UplinkFrerPathFailure", "UplinkFrerOff")}
+
+
+def example(name):
+    def sc(tmp):
+        import importlib.util
+        sys.dont_write_bytecode = True                 # no __pycache__ in examples/
+        spec = importlib.util.spec_from_file_location("nasctime_examples", os.path.join(ROOT, "examples", "summarize.py"))
+        summ = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(summ)
+        res, out = os.path.join(tmp, "ex-" + name), []
+        for cfg in EXAMPLE_CONFIGS[name]:
+            t0 = time.time()
+            r = subprocess.run([LAUNCHER, "-u", "Cmdenv", "-f", "omnetpp.ini", "-c", cfg, f"--result-dir={res}/{cfg}",
+                                "--cmdenv-express-mode=true"], cwd=os.path.join(ROOT, "examples", name),
+                               capture_output=True, text=True)
+            log = r.stdout + r.stderr
+            out.append((f"examples/{name} {cfg} runs to its time limit ({time.time() - t0:.0f} s)",
+                        r.returncode == 0 and "Simulation time limit reached" in log, log[-300:]))
+        _, checks = summ.EXAMPLES[name](res)
+        return out + [(what, bool(ok), "") for what, ok in checks]
+    return sc
+
+
+SCENARIOS = {"classes": sc_classes, "m1-bridge": sc_m1_bridge, "m2-gptp": sc_m2_gptp, "multi-ue": sc_multi_ue,
+             "tas": sc_tas, "ex-bridge": example("bridge"), "ex-gptp-tc": example("gptp-tc"),
+             "ex-multi-ue": example("multi-ue"), "ex-tas": example("tas"),
+             "ex-frer": example("frer")}
+
+
+def main(argv):
+    keep = "--keep" in argv
+    names = [a for a in argv if a != "--keep"] or list(SCENARIOS)
+    bad = [n for n in names if n not in SCENARIOS]
+    if bad:
+        print(f"unknown scenario(s) {bad}; known: {' '.join(SCENARIOS)}")
+        return 2
+    for v in ("INET_ROOT", "SIMU5G_ROOT"):
+        if not os.environ.get(v):
+            print(f"{v} is not set (source its setenv first)")
+            return 2
+    if shutil.which("opp_run") is None:
+        print("opp_run not on PATH (source OMNeT++'s setenv first)")
+        return 2
+    tmp = tempfile.mkdtemp(prefix="nasctime-smoke-")
+    fails = 0
+    try:
+        for n in names:
+            print(f"== {n}")
+            for what, ok, detail in SCENARIOS[n](tmp):
+                fails += not ok
+                print(f"  {'PASS' if ok else 'FAIL'}  {what}" + ("" if ok or not detail else f"  [{detail.strip()[:300]}]"))
+    finally:
+        if keep:
+            print(f"outputs kept in {tmp}")
+        else:
+            shutil.rmtree(tmp, ignore_errors=True)
+    print(f"nasctime smoke: {'PASS' if not fails else f'FAIL ({fails} check(s))'}")
+    return 0 if not fails else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

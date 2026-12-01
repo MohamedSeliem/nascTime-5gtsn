@@ -1,0 +1,231 @@
+# Tier-0 Python regression CI for nascTime 2.0.
+#
+# Regression validation only: no build, no simulation, no secrets. It produces no scientific evidence.
+# The suites test the research tooling that needs no simulator: the M2S72 configuration generator, the offline TSN AF
+# compiler (base, TAS and common-epoch schedules) and the bridge-delay observer.
+#
+# Every suite step passes only if all three checks hold:
+#   (a) the process exit code is 0;
+#   (b) the suite's final summary line equals the declared expected line exactly;
+#   (c) every non-success count in that line is zero.
+# The expected lines must not be edited to make CI pass.
+# The build, the smoke test and the examples need the full OMNeT++ / INET / Simu5G stack and are run as described in
+# INSTALL.md.
+
+name: tier0-python
+
+on:
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  tier0:
+    name: Tier 0 - Python regression suites
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+
+    defaults:
+      run:
+        shell: bash --noprofile --norc -euo pipefail {0}
+
+    env:
+      SUITE_DIR: simulations/m2/check
+      # Event values passed through the environment, never interpolated into scripts.
+      PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      TESTED_SHA: ${{ github.sha }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+
+      - name: Record environment
+        id: environment
+        run: |
+          R="$RUNNER_TEMP/tier0"
+          mkdir -p "$R"
+          : > "$R/results.tsv"
+          {
+            echo "image_os=${ImageOS:-unknown}"
+            echo "image_version=${ImageVersion:-unknown}"
+            echo "os_release=$(. /etc/os-release && echo "$PRETTY_NAME")"
+            echo "python_version=$(python3 -c 'import platform; print(platform.python_version())')"
+            echo "python_path=$(command -v python3)"
+          } | tee "$R/environment.txt"
+          echo "python3 -VV: $(python3 -VV)"
+          echo "Base SHA:   $PR_BASE_SHA"
+          echo "Head SHA:   $PR_HEAD_SHA"
+          echo "Tested SHA: $TESTED_SHA (pull_request merge ref)"
+          if git cat-file -e "${PR_BASE_SHA}^{commit}" && git cat-file -e "${PR_HEAD_SHA}^{commit}"; then
+            echo "Files changed by this pull request (base...head):"
+            git diff --name-status "$PR_BASE_SHA...$PR_HEAD_SHA"
+          fi
+
+      - name: Prepare suite runner
+        id: runner
+        run: |
+          # Written to the runner's temporary directory at run time; not a repository file.
+          cat > "$RUNNER_TEMP/tier0/run_suite.sh" <<'RUNNER'
+          #!/usr/bin/env bash
+          # usage: run_suite.sh <suite.py> <expected final line> [isolated]
+          #   default:  cd <suite dir>; python3 -B <suite>
+          #   isolated: cd $RUNNER_TEMP; python3 -I -B <absolute path>
+          set -uo pipefail
+          suite="$1"
+          expected="$2"
+          mode="${3:-default}"
+          R="$RUNNER_TEMP/tier0"
+          out="$R/$suite.stdout"
+          err="$R/$suite.stderr"
+
+          cd "$GITHUB_WORKSPACE/$SUITE_DIR"
+          echo "Suite:    $suite"
+          echo "Expected: $expected"
+          echo "SIMU5G_ROOT=${SIMU5G_ROOT:-<unset>}"
+
+          # Output goes straight to files (no pipeline), so $? is the Python process's own exit code.
+          start=$(date +%s.%N)
+          if [[ "$mode" == isolated ]]; then
+            echo "Invocation: (cd \$RUNNER_TEMP) python3 -I -B $GITHUB_WORKSPACE/$SUITE_DIR/$suite"
+            (cd "$RUNNER_TEMP" && python3 -I -B "$GITHUB_WORKSPACE/$SUITE_DIR/$suite") >"$out" 2>"$err"
+            rc=$?
+          else
+            python3 -B "$suite" >"$out" 2>"$err"
+            rc=$?
+          fi
+          end=$(date +%s.%N)
+          dur=$(awk -v a="$start" -v b="$end" 'BEGIN { printf "%.1f", b - a }')
+
+          echo "::group::$suite stdout"
+          cat "$out"
+          echo "::endgroup::"
+          if [[ -s "$err" ]]; then
+            echo "::group::$suite stderr"
+            cat "$err"
+            echo "::endgroup::"
+          fi
+
+          # Final summary line = last non-blank line of stdout, compared byte for byte.
+          actual=$(grep -v '^[[:space:]]*$' "$out" | tail -n 1 || true)
+
+          problems=()
+          # (a) exit code
+          [[ "$rc" -eq 0 ]] || problems+=("exit code $rc (expected 0)")
+          # (b) exact final line
+          [[ "$actual" == "$expected" ]] || problems+=("final line '$actual' differs from expected '$expected'")
+          # (c) every non-success count in the line is zero: '<k> / <n> PASS' needs k = n;
+          #     '<k> FAIL', '<k> PENDING', '<k> NOT RUN' need k = 0. '0 FAIL' / '0 PENDING' are valid.
+          if [[ "$actual" =~ ([0-9]+)\ /\ ([0-9]+)\ PASS ]]; then
+            if [[ "${BASH_REMATCH[1]}" != "${BASH_REMATCH[2]}" ]]; then
+              problems+=("only ${BASH_REMATCH[1]} of ${BASH_REMATCH[2]} PASS")
+            fi
+          fi
+          while read -r count kind; do
+            [[ -z "$count" ]] && continue
+            [[ "$count" -eq 0 ]] || problems+=("non-zero count: $count $kind")
+          done < <(grep -oE '[0-9]+ (FAIL|PENDING|NOT[ -]RUN)' <<<"$actual" || true)
+
+          if [[ ${#problems[@]} -eq 0 ]]; then
+            verdict=PASS
+            echo "PASS: $suite (exit 0, exact line, all non-success counts zero) in ${dur}s"
+          else
+            verdict=FAIL
+            for p in "${problems[@]}"; do
+              echo "::error title=$suite::$p"
+            done
+            echo "--- last 40 lines of stdout ---"; tail -n 40 "$out"
+            echo "--- last 40 lines of stderr ---"; tail -n 40 "$err"
+          fi
+          printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$suite" "$rc" "$dur" "$verdict" "$actual" "$expected" >> "$R/results.tsv"
+          [[ "$verdict" == PASS ]]
+          RUNNER
+          chmod +x "$RUNNER_TEMP/tier0/run_suite.sh"
+
+      - name: Suite test_m2s72_gen.py
+        if: ${{ !cancelled() && steps.runner.outcome == 'success' }}
+        run: '"$RUNNER_TEMP/tier0/run_suite.sh" test_m2s72_gen.py "generator negative tests: 67 PASS, 0 FAIL"'
+
+      - name: Suite test_tsnaf_compile.py
+        if: ${{ !cancelled() && steps.runner.outcome == 'success' }}
+        run: '"$RUNNER_TEMP/tier0/run_suite.sh" test_tsnaf_compile.py "TSN AF compiler tests: 147 / 147 PASS, 0 FAIL; 37 compatibility cases reproduced"'
+
+      - name: Suite test_tsnaf_compile_tas.py
+        if: ${{ !cancelled() && steps.runner.outcome == 'success' }}
+        run: '"$RUNNER_TEMP/tier0/run_suite.sh" test_tsnaf_compile_tas.py "M2B-3 S-CFG/2 TAS compiler tests: 54 / 54 PASS, 0 FAIL"'
+
+      - name: Suite test_tsnaf_compile_epoch.py
+        if: ${{ !cancelled() && steps.runner.outcome == 'success' }}
+        run: '"$RUNNER_TEMP/tier0/run_suite.sh" test_tsnaf_compile_epoch.py "M2B-5 S-CFG/2 common-epoch compiler tests: 32 / 32 PASS, 0 FAIL"'
+
+      - name: Suite test_bridge_delay.py
+        if: ${{ !cancelled() && steps.runner.outcome == 'success' }}
+        run: '"$RUNNER_TEMP/tier0/run_suite.sh" test_bridge_delay.py "M2B-2 bridge-delay observer tests: 33 / 33 PASS, 0 FAIL"'
+
+      - name: Not run in tier 0
+        if: ${{ always() }}
+        run: |
+          echo "::notice title=NOT RUN::test_m2b2_*, test_m2b3_tas_bridge.py, test_m2b4_*, test_m2b5_*, check_m2b3_tas_config.py - need a built OMNeT++ / INET / Simu5G stack"
+          echo "::notice title=NOT RUN::test_m2s72_compare.py - needs a census run directory"
+
+      - name: Job summary
+        if: ${{ always() }}
+        env:
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          R="$RUNNER_TEMP/tier0"
+          S="$GITHUB_STEP_SUMMARY"
+          env_val() { grep -m1 "^$1=" "$R/environment.txt" 2>/dev/null | cut -d= -f2- || true; }
+          esc() { sed 's/|/\\|/g' <<<"$1"; }
+          {
+            echo "## Tier 0 — Python regression suites"
+            echo
+            echo "**Tier 0 — regression validation only (level 2); not scientific evidence.**"
+            echo
+            echo "| Item | Value |"
+            echo "|---|---|"
+            echo "| Base SHA | \`$PR_BASE_SHA\` |"
+            echo "| Head SHA | \`$PR_HEAD_SHA\` |"
+            echo "| Tested SHA (merge ref) | \`$TESTED_SHA\` |"
+            echo "| Runner image | $(env_val image_os) $(env_val image_version) ($(env_val os_release)) |"
+            echo "| Python | $(env_val python_version) (\`$(env_val python_path)\`) |"
+            echo
+            echo "### Suites (\`$SUITE_DIR\`; \`python3 -B\`)"
+            echo
+            echo "| Suite | Verdict | Exit code | Duration (s) | Final summary line | Expected |"
+            echo "|---|---|---|---|---|---|"
+            ran=0
+            if [[ -s "$R/results.tsv" ]]; then
+              while IFS=$'\t' read -r suite rc dur verdict actual expected; do
+                ran=$((ran + 1))
+                echo "| \`$suite\` | **$verdict** | $rc | $dur | \`$(esc "$actual")\` | \`$(esc "$expected")\` |"
+              done < "$R/results.tsv"
+            fi
+            if [[ "$ran" -ne 5 ]]; then
+              echo
+              echo "**Only $ran of 5 declared suites produced a result; the rest were not run (see the step logs).**"
+            fi
+            echo
+            echo "### NOT RUN in tier 0"
+            echo
+            echo "| Suite | Status | Reason |"
+            echo "|---|---|---|"
+            echo "| \`test_m2b2_*\`, \`test_m2b3_tas_bridge.py\`, \`test_m2b4_*\`, \`test_m2b5_*\`, \`check_m2b3_tas_config.py\` | **NOT RUN** | need a built OMNeT++ / INET / Simu5G stack |"
+            echo "| \`test_m2s72_compare.py\` | **NOT RUN** | needs a census run directory |"
+            echo
+            echo "Job status: **$JOB_STATUS**"
+          } >> "$S"
+          if [[ -n "$(git status --porcelain)" ]]; then
+            echo "::warning::the working tree was modified during the run:"
+            git status --porcelain
+          fi
