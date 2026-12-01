@@ -1,5 +1,63 @@
 # INSTALLATION INSTRUCTIONS
 
+## nascTime 2.0 (development line): build and run
+
+**Stack:** OMNeT++ 6.5.0, INET 4.7.0 and **unmodified** Simu5G 1.8.1. INET and Simu5G must be built (release mode).
+
+1. Source the environment of each project:
+
+   ```bash
+   source <omnetpp-6.5.0>/setenv
+   ```
+
+   ```bash
+   export INET_ROOT=<inet-4.7.0> SIMU5G_ROOT=<simu5g-1.8.1>
+   ```
+
+   Sourcing INET's and Simu5G's own `setenv` sets the same variables.
+
+2. Build `src/libnasctime.so`, which contains every v2 module (`nasctime.tt`, `nasctime.m2`), from the nascTime root:
+
+   ```bash
+   make -j"$(nproc)"
+   ```
+
+3. Check the build. This runs representative scenarios through the launcher for a short simulated time:
+   - the 5G Ethernet bridge, with traffic in both directions;
+   - time-aware TTs with gPTP correction;
+   - two UEs;
+   - Qbv gates at the TT ports.
+   
+   It checks that traffic and synchronisation actually crossed the bridge (about 15 s):
+
+   ```bash
+   make smoke
+   ```
+
+   `make tests` does the same.
+
+4. Run a scenario with the launcher, from the scenario's directory:
+
+   ```bash
+   cd simulations/m2 && ../../bin/nasctime -u Cmdenv -f omnetpp.ini -c M2S5
+   ```
+
+   `bin/nasctime` (release) and `bin/nasctime_dbg` (debug, after `make MODE=debug`) load `libnasctime` and set the NED path (`src`, `simulations`, Simu5G, INET).
+
+**Legacy v1 code.** The legacy v1 implementation (`src/nasctime/nodes`, `tests/`, `simulations/demos`) is kept in the tree but is not part of 2.0. It targets Simu5G 1.5 and a Simu5G fork, and its NED does not load on Simu5G 1.8.1. It is excluded from the build and, by the launcher, from the NED search. The released v1 state is the `v1.0` tag; the instructions below this section describe it.
+
+**Research runners.** The M2 research runners (`simulations/m2/*.sh`) use their own library, `src/nasctime/m2/libnasctime_m2.so`. Build it with:
+
+```bash
+make m2lib
+```
+
+Never load it together with `libnasctime`.
+
+---
+
+## nascTime 1.0 (legacy: OMNeT++ 6.4, INET 4.6, Simu5G 1.5.0)
+
 nascTime can be built on any platform supported by the Simu5G and INET frameworks.
 
 ## Prerequisites

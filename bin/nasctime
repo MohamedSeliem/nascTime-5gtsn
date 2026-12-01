@@ -1,17 +1,41 @@
-#!/usr/bin/env sh
+#!/usr/bin/env bash
 #
-# nasctime -- run a nascTime simulation with the release shared library.
-# Locates the dependencies from the NASCTIME_ROOT / SIMU5G_ROOT / INET_ROOT
-# environment variables (exported by sourcing each project's own setenv).
+# nasctime -- run a nascTime 2.0 simulation with the release shared library (libnasctime).
+# Locates the dependencies from the NASCTIME_ROOT / SIMU5G_ROOT / INET_ROOT environment variables
+# (exported by sourcing each project's own setenv).
+#
+# NED search path: src (nasctime.tt, nasctime.m2), simulations (the M1 / M2 networks), Simu5G and INET.
+# The legacy v1 packages are kept in the tree but are not part of nascTime 2.0: they do not load on
+# Simu5G 1.8.1, so they are excluded from the NED search (-x). Any -x / --ned-exclusions given by the
+# user is merged with this list. NASCTIME_NED_EXCLUDE overrides the list (empty: exclude nothing).
 
 NASCTIME_ROOT=${NASCTIME_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}
 NASCTIME_SRC=$NASCTIME_ROOT/src
-COMMAND_LINE_OPTIONS="-n $NASCTIME_SRC:$NASCTIME_ROOT/tests:$NASCTIME_ROOT/simulations:$SIMU5G_ROOT/src:$INET_ROOT/src"
+NED_EXCLUDE=${NASCTIME_NED_EXCLUDE-"nasctime.nodes;nasctime.simulations.demos;nasctime.tests"}
 
-if [ -f $NASCTIME_SRC/libnasctime.so -o -f $NASCTIME_SRC/libnasctime.dll -o -f $NASCTIME_SRC/libnasctime.dylib ]; then
-  opp_run -l $NASCTIME_SRC/nasctime $COMMAND_LINE_OPTIONS "$@"
-elif [ -x $NASCTIME_SRC/nasctime -o -x $NASCTIME_SRC/nasctime.exe ]; then
-  $NASCTIME_SRC/nasctime $COMMAND_LINE_OPTIONS "$@"
+for v in SIMU5G_ROOT INET_ROOT; do
+  if [ -z "${!v}" ] || [ ! -d "${!v}/src" ]; then
+    echo "nasctime: $v is not set or is not a source tree (source its setenv first)" >&2
+    exit 1
+  fi
+done
+
+args=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -x) [ $# -ge 2 ] || { echo "nasctime: -x needs a value" >&2; exit 1; }
+        NED_EXCLUDE="${NED_EXCLUDE:+$NED_EXCLUDE;}$2"; shift 2 ;;
+    -x*) NED_EXCLUDE="${NED_EXCLUDE:+$NED_EXCLUDE;}${1#-x}"; shift ;;
+    --ned-exclusions=*) NED_EXCLUDE="${NED_EXCLUDE:+$NED_EXCLUDE;}${1#--ned-exclusions=}"; shift ;;
+    *) args+=("$1"); shift ;;
+  esac
+done
+
+OPTS=(-n "$NASCTIME_SRC:$NASCTIME_ROOT/simulations:$SIMU5G_ROOT/src:$INET_ROOT/src")
+[ -n "$NED_EXCLUDE" ] && OPTS+=(-x "$NED_EXCLUDE")
+
+if [ -f "$NASCTIME_SRC/libnasctime.so" ] || [ -f "$NASCTIME_SRC/libnasctime.dll" ] || [ -f "$NASCTIME_SRC/libnasctime.dylib" ]; then
+  exec opp_run -l "$NASCTIME_SRC/nasctime" "${OPTS[@]}" "${args[@]}"
 else
   echo "nasctime: libnasctime.so not found in $NASCTIME_SRC -- build nascTime first (make)" >&2
   exit 1
