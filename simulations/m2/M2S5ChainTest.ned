@@ -6,7 +6,7 @@
 //
 package nasctime.simulations.m2;
 
-import inet.node.contract.INetworkNode;
+import inet.node.contract.IEthernetNetworkNode;
 import inet.node.ethernet.Eth100M;
 import inet.node.ethernet.Eth1G;
 import nasctime.tt.PassThroughTt;
@@ -27,7 +27,7 @@ network M2S5ChainTest
         double ttLinkDelay @unit(s) = default(1us);
         double slaveLinkDelay @unit(s) = default(50ns);
     submodules:
-        gm: <default("StandardHost")> like INetworkNode {
+        gm: <default("StandardHost")> like IEthernetNetworkNode {
             @display("p=100,100");
         }
         ttN: PassThroughTt {
@@ -42,7 +42,7 @@ network M2S5ChainTest
             gates:
                 ethg[2];
         }
-        slave: <default("StandardHost")> like INetworkNode {
+        slave: <default("StandardHost")> like IEthernetNetworkNode {
             @display("p=550,100");
         }
     connections:

@@ -9,7 +9,7 @@ package nasctime.simulations.frer;
 
 import inet.common.scenario.ScenarioManager;
 import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
-import inet.node.contract.INetworkNode;
+import inet.node.contract.IEthernetNetworkNode;
 import inet.node.ethernet.Eth10G;
 import inet.node.ethernet.Eth1G;
 import inet.node.inet.Router;
@@ -79,7 +79,7 @@ network FrerBridge
         router: Router {
             @display("p=351,60;i=device/smallrouter");
         }
-        listener: <default("StandardHost")> like INetworkNode {
+        listener: <default("StandardHost")> like IEthernetNetworkNode {
             @display("p=150,215;i=device/pc");
         }
         nwTt: PassThroughTt {
@@ -106,7 +106,7 @@ network FrerBridge
         sw: TsnSwitch {
             @display("p=1000,215");
         }
-        talker: <default("StandardHost")> like INetworkNode {
+        talker: <default("StandardHost")> like IEthernetNetworkNode {
             @display("p=1000,350;i=device/device");
         }
     connections:

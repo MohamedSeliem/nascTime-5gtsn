@@ -6,7 +6,7 @@
 //
 package nasctime.simulations.m2;
 
-import inet.node.contract.INetworkNode;
+import inet.node.contract.IEthernetNetworkNode;
 import inet.node.ethernet.Eth100M;
 import inet.node.ethernet.Eth1G;
 import inet.node.tsn.TsnSwitch;
@@ -24,7 +24,7 @@ network M2S6InetBridgeTest
         double brLinkDelay @unit(s) = default(1us);
         double slaveLinkDelay @unit(s) = default(50ns);
     submodules:
-        gm: <default("StandardHost")> like INetworkNode {
+        gm: <default("StandardHost")> like IEthernetNetworkNode {
             @display("p=100,100");
         }
         br1: TsnSwitch {
@@ -33,7 +33,7 @@ network M2S6InetBridgeTest
         br2: TsnSwitch {
             @display("p=400,100");
         }
-        slave: <default("StandardHost")> like INetworkNode {
+        slave: <default("StandardHost")> like IEthernetNetworkNode {
             @display("p=550,100");
         }
     connections:
