@@ -1,6 +1,6 @@
 # nascTime 2.0 examples
 
-Four runnable 5G–TSN scenarios on OMNeT++ 6.5.0, INET 4.7.0 and unmodified Simu5G 1.8.1. Each one runs in under a minute and prints what it demonstrated, read from the run's own outputs.
+Five runnable 5G–TSN scenarios on OMNeT++ 6.5.0, INET 4.7.0 and unmodified Simu5G 1.8.1. Each one runs in under a minute and prints what it demonstrated, read from the run's own outputs.
 
 | Example | Shows |
 |---|---|
@@ -8,6 +8,7 @@ Four runnable 5G–TSN scenarios on OMNeT++ 6.5.0, INET 4.7.0 and unmodified Sim
 | [`gptp-tc`](gptp-tc/README.md) | gPTP across the 5G system: the slave's clock error with plain TTs vs time-aware TTs (transparent-clock correction) |
 | [`multi-ue`](multi-ue/README.md) | Four UEs, each with a DS-TT and a TSN endpoint; bidirectional flows; gPTP to every endpoint |
 | [`tas`](tas/README.md) | IEEE 802.1Qbv gates at the TT ports, driven by the TT clocks: frames leave only inside their scheduled windows |
+| [`frer`](frer/README.md) | IEEE 802.1CB FRER over two disjoint 5G paths (two UPFs, two gNBs, two UEs): replication in the NW-TT, elimination in the DS-TT, delivery through a path outage |
 
 ## Run
 
@@ -17,7 +18,7 @@ Build nascTime first; see [`INSTALL.md`](../INSTALL.md). Then, with the OMNeT++ 
 examples/bridge/run.sh
 ```
 
-Run all four with:
+Run all five with:
 
 ```bash
 bin/run-examples.sh
@@ -35,6 +36,6 @@ Add `-u Qtenv` to watch it graphically.
 
 ## How the examples are built
 
-Each `omnetpp.ini` includes the tested research configuration files (`simulations/m1`, `simulations/m2`) unchanged, and defines a few short configurations that extend tested ones. The comments at the top of each file describe the topology and traffic. `summarize.py` produces the summaries; `bin/nasctime-smoke` runs the same checks (`make smoke`).
+Each `omnetpp.ini` includes the tested research configuration files (`simulations/m1`, `simulations/m2`) unchanged, and defines a few short configurations that extend tested ones. `frer` has its own network (`simulations/frer/FrerBridge.ned`) and reuses the M1 settings. The comments at the top of each file describe the topology and traffic. `summarize.py` produces the summaries; `bin/nasctime-smoke` runs the same checks (`make smoke`).
 
 The expectations are engineering checks of a working build. They are not a scientific validation of the model.

@@ -44,7 +44,7 @@
 
    `bin/nasctime` (release) and `bin/nasctime_dbg` (debug, after `make MODE=debug`) load `libnasctime` and set the NED path (`src`, `simulations`, Simu5G, INET).
 
-5. Run the examples (`examples/README.md`): the bridge with QoS, gPTP transparent-clock correction, four UEs, and 802.1Qbv gates. Each prints what it demonstrated:
+5. Run the examples (`examples/README.md`): the bridge with QoS, gPTP transparent-clock correction, four UEs, 802.1Qbv gates, and 802.1CB FRER over two 5G paths. Each prints what it demonstrated:
 
    ```bash
    bin/run-examples.sh
