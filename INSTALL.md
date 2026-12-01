@@ -44,6 +44,12 @@
 
    `bin/nasctime` (release) and `bin/nasctime_dbg` (debug, after `make MODE=debug`) load `libnasctime` and set the NED path (`src`, `simulations`, Simu5G, INET).
 
+5. Run the examples (`examples/README.md`): the bridge with QoS, gPTP transparent-clock correction, four UEs, and 802.1Qbv gates. Each prints what it demonstrated:
+
+   ```bash
+   bin/run-examples.sh
+   ```
+
 **Legacy v1 code.** The legacy v1 implementation (`src/nasctime/nodes`, `tests/`, `simulations/demos`) is kept in the tree but is not part of 2.0. It targets Simu5G 1.5 and a Simu5G fork, and its NED does not load on Simu5G 1.8.1. It is excluded from the build and, by the launcher, from the NED search. The released v1 state is the `v1.0` tag; the instructions below this section describe it.
 
 **Research runners.** The M2 research runners (`simulations/m2/*.sh`) use their own library, `src/nasctime/m2/libnasctime_m2.so`. Build it with:

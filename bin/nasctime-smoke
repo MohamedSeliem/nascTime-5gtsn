@@ -5,7 +5,10 @@ Runs representative v2 scenarios for a short simulated time through bin/nasctime
 options) and checks that the bridge components and traffic paths were actually exercised, not only that OMNeT++
 started. Not a validation of results.
 
-    bin/nasctime-smoke [--keep] [scenario ...]      scenarios: classes m1-bridge m2-gptp multi-ue tas (default: all)
+    bin/nasctime-smoke [--keep] [scenario ...]      scenarios: classes m1-bridge m2-gptp multi-ue tas
+                                                     ex-bridge ex-gptp-tc ex-multi-ue ex-tas (default: all)
+The ex-* scenarios run the user examples (examples/<name>/omnetpp.ini, every configuration) and apply the checks of
+examples/summarize.py.
 
 Needs INET_ROOT, SIMU5G_ROOT and the OMNeT++ environment (each project's setenv) and a built src/libnasctime.so.
 Outputs go to a temporary directory (kept with --keep). Exit 0 when every check passes, 1 otherwise.
@@ -143,8 +146,34 @@ def sc_tas(tmp):
              all(s.get((f"M2S72Bridge.talker[{k}].app[2].io", "packetReceived:count"), 0) > 0 for k in (0, 1)), "")]
 
 
+EXAMPLE_CONFIGS = {"bridge": ("BridgeIdle", "BridgeLoaded"), "gptp-tc": ("NotTimeAware", "TimeAware"),
+                   "multi-ue": ("MultiUe",), "tas": ("TasOpen", "TasGated")}
+
+
+def example(name):
+    def sc(tmp):
+        import importlib.util
+        sys.dont_write_bytecode = True                 # no __pycache__ in examples/
+        spec = importlib.util.spec_from_file_location("nasctime_examples", os.path.join(ROOT, "examples", "summarize.py"))
+        summ = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(summ)
+        res, out = os.path.join(tmp, "ex-" + name), []
+        for cfg in EXAMPLE_CONFIGS[name]:
+            t0 = time.time()
+            r = subprocess.run([LAUNCHER, "-u", "Cmdenv", "-f", "omnetpp.ini", "-c", cfg, f"--result-dir={res}/{cfg}",
+                                "--cmdenv-express-mode=true"], cwd=os.path.join(ROOT, "examples", name),
+                               capture_output=True, text=True)
+            log = r.stdout + r.stderr
+            out.append((f"examples/{name} {cfg} runs to its time limit ({time.time() - t0:.0f} s)",
+                        r.returncode == 0 and "Simulation time limit reached" in log, log[-300:]))
+        _, checks = summ.EXAMPLES[name](res)
+        return out + [(what, bool(ok), "") for what, ok in checks]
+    return sc
+
+
 SCENARIOS = {"classes": sc_classes, "m1-bridge": sc_m1_bridge, "m2-gptp": sc_m2_gptp, "multi-ue": sc_multi_ue,
-             "tas": sc_tas}
+             "tas": sc_tas, "ex-bridge": example("bridge"), "ex-gptp-tc": example("gptp-tc"),
+             "ex-multi-ue": example("multi-ue"), "ex-tas": example("tas")}
 
 
 def main(argv):
