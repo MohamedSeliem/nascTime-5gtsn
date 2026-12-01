@@ -27,6 +27,7 @@ PROTOCOL = "simulations/m2/results/M2-S7.2a-e0vn-protocol.md"     # a committed 
 C1, C2 = "M2S72-E0vN-q0-one0-n1-f1", "M2S72-E0vN-q0-one0-n2-f1"
 CLOSURE = os.path.join(HERE, "m2s72_closure.py")
 TEMPLATE = os.path.join(M2, "results", "templates", "M2-S7.2a-stage8-results-template.md")
+# CI-1: .github/workflows/tier0-python.yml is the one authorised workflow change (every other .github path stays pinned)
 UNCHANGED = ["simulations/m2/m2s72.sh", "simulations/m2/m2s72s5.sh", "simulations/m2/m2s72a2v1.sh",
              "simulations/m2/m2s72.ini", "simulations/m2/m2s72s5.ini", "simulations/m2/m2s72s5e.ini",
              "simulations/m2/omnetpp.ini", "simulations/m2/tools", "simulations/m2/scfg", "simulations/nt_results.sh",
@@ -36,7 +37,8 @@ UNCHANGED = ["simulations/m2/m2s72.sh", "simulations/m2/m2s72s5.sh", "simulation
              "simulations/m2/check/check_m2s72_b.py", "simulations/m2/check/m2s72_compare.py",
              "simulations/m2/check/m2s72_fgo_registry.json", "simulations/m2/check/expect",
              "simulations/m2/check/fixtures", "simulations/m2/check/test_m2s72_e0vn_batch.py",
-             "simulations/m2/results", "src", ".github", "docs/migration/b2-interface-contracts.md"]
+             "simulations/m2/results", "src", ".github",
+             ":(exclude).github/workflows/tier0-python.yml", "docs/migration/b2-interface-contracts.md"]
 # the only lines A6 replaces in the two extended files (every other existing line is unchanged; A3 suite green)
 A6_REPLACED = {
     "simulations/m2/m2s72s5n.sh": {
@@ -685,7 +687,23 @@ A6_FILES = {"simulations/m2/m2s72s5n.sh": "M", "simulations/m2/check/m2s72_e0vn_
             "docs/migration/document-index.md": "M", "docs/migration/a6-executor-runbook.md": "A",
             "simulations/m2/check/m2s72_closure.py": "A", "simulations/m2/check/test_m2s72_a6.py": "A",
             "simulations/m2/results/templates/M2-S7.2a-stage8-results-template.md": "A",
-            "simulations/m2/results/M2-S7.2a-a6-implementation.md": "A"}
+            "simulations/m2/results/M2-S7.2a-a6-implementation.md": "A",
+            # CI-1 (maintainer approval, 1 Dec 2026): the tier-0 workflow and the CI-1 record; the four preservation
+            # tests above (A4a, A4b, A5: "M"; A6: "A") carry the CI-1 exception and its controls
+            ".github/workflows/tier0-python.yml": "M", "docs/migration/ci-1-tier0-suites.md": "A"}
+
+
+def a6_inventory_extra(name_status, untracked):
+    """(undeclared or wrongly-typed changes, all changes) from `git diff --name-status` and untracked files; this
+    batch's own regression records (results/M2-S7.2a-a6/) are allowed"""
+    got = {ln.split("\t")[-1]: ln.split("\t")[0][0] for ln in name_status.splitlines() if ln}
+    for ln in name_status.splitlines():                   # a rename or copy also changes its source path
+        w = ln.split("\t")
+        if len(w) == 3:
+            got.setdefault(w[1], w[0][0])
+    got.update({f: "A" for f in untracked.split() if f})
+    got = {f: st for f, st in got.items() if not f.startswith("simulations/m2/results/M2-S7.2a-a6/")}
+    return {f: st for f, st in got.items() if A6_FILES.get(f) != st}, got
 
 
 @test("boundaries: A6 adds or modifies exactly the declared files (plus its own regression record): no configuration, "
@@ -693,10 +711,7 @@ A6_FILES = {"simulations/m2/m2s72s5n.sh": "M", "simulations/m2/check/m2s72_e0vn_
 def _():
     r = subprocess.run(["git", "-C", NASCTIME, "diff", "--name-status", BASE], capture_output=True, text=True).stdout
     u = subprocess.run(["git", "-C", NASCTIME, "ls-files", "--others", "--exclude-standard"], capture_output=True, text=True).stdout
-    got = {ln.split("\t")[-1]: ln.split("\t")[0][0] for ln in r.splitlines() if ln}
-    got.update({f: "A" for f in u.split() if f})
-    got = {f: st for f, st in got.items() if not f.startswith("simulations/m2/results/M2-S7.2a-a6/")}
-    extra = {f: st for f, st in got.items() if A6_FILES.get(f) != st}
+    extra, got = a6_inventory_extra(r, u)
     assert not extra, extra
     assert not any(f.endswith(".ini") or "/scfg/" in f for f in got)
 
@@ -713,6 +728,60 @@ def _():
     assert BAT.BATCH_GATE_APPROVAL is None and BAT.AUTH_GATE_APPROVAL is None
     cl = open(CLOSURE).read()
     assert "opp_run" not in cl and "m2s72s5n.sh" not in cl.split('"""', 2)[2]
+
+
+# CI-1 (maintainer approval, 1 Dec 2026): the only .github path excepted from the pin above is the tier-0 workflow, which
+# CI-1 extends with this suite. The control below replays the pin's exact pathspec in a scratch repository.
+@test("CI-1 negative controls: the pin excepts only .github/workflows/tier0-python.yml; a modified, deleted or renamed "
+      "other .github file and a modified pinned non-.github path are still rejected")
+def _():
+    d = tempfile.mkdtemp()
+    try:
+        def g(*a):
+            return subprocess.run(["git", "-C", d] + list(a), capture_output=True, text=True, check=True).stdout
+        g("init", "-q")
+        g("config", "user.email", "t@t")
+        g("config", "user.name", "t")
+        files = [".github/workflows/tier0-python.yml", ".github/workflows/tier1-full-stack.yml", ".github/CODEOWNERS", "src/x.cc"]
+        for f in files:
+            os.makedirs(os.path.dirname(os.path.join(d, f)), exist_ok=True)
+            open(os.path.join(d, f), "w").write("base\n")
+        g("add", "-A")
+        g("commit", "-q", "-m", "base")
+        pin = lambda: g("diff", "--name-only", "--diff-filter=MDRTCU", "HEAD", "--", *UNCHANGED).split()  # noqa: E731
+        for f in files:
+            open(os.path.join(d, f), "a").write("changed\n")
+            got = pin()
+            assert got == ([] if f == ".github/workflows/tier0-python.yml" else [f]), (f, got)
+            g("checkout", "-q", "--", f)
+        os.remove(os.path.join(d, ".github/CODEOWNERS"))
+        assert pin() == [".github/CODEOWNERS"], pin()
+        g("checkout", "-q", "--", ".github/CODEOWNERS")
+        g("mv", ".github/workflows/tier1-full-stack.yml", ".github/workflows/renamed.yml")
+        assert pin() == [".github/workflows/renamed.yml"], pin()          # a rename is reported (by its new name)
+        assert ".github" in UNCHANGED and ":(exclude).github/workflows/tier0-python.yml" in UNCHANGED
+        assert [u for u in UNCHANGED if u.startswith(":(exclude)")] == [":(exclude).github/workflows/tier0-python.yml"]
+    finally:
+        shutil.rmtree(d)
+
+
+@test("CI-1 negative controls: the A6 inventory accepts exactly the declared files (A6 + CI-1) and rejects an undeclared "
+      "file, another .github file, a pinned configuration, a wrong change type, a rename source and an untracked file")
+def _():
+    ok = "\n".join(f"{st}\t{f}" for f, st in A6_FILES.items())
+    extra, got = a6_inventory_extra(ok + "\nA\tsimulations/m2/results/M2-S7.2a-a6/regression.txt", "")
+    assert extra == {} and ".github/workflows/tier0-python.yml" in got, extra
+    for ns, untracked, bad in (("M\t.github/workflows/tier1-full-stack.yml", "", ".github/workflows/tier1-full-stack.yml"),
+                               ("D\t.github/CODEOWNERS", "", ".github/CODEOWNERS"),
+                               ("M\tsimulations/m2/m2s72s5.ini", "", "simulations/m2/m2s72s5.ini"),
+                               ("A\tdocs/migration/undeclared.md", "", "docs/migration/undeclared.md"),
+                               ("", "simulations/m2/check/undeclared.py", "simulations/m2/check/undeclared.py"),
+                               ("R100\tsimulations/m2/tools/m2s72_gen.py\tsimulations/m2/tools/x.py", "", "simulations/m2/tools/m2s72_gen.py")):
+        extra, _ = a6_inventory_extra(ok + "\n" + ns, untracked)
+        assert bad in extra, (ns, untracked, extra)
+    wrong = ok.replace("M\t.github/workflows/tier0-python.yml", "A\t.github/workflows/tier0-python.yml")
+    extra, _ = a6_inventory_extra(wrong, "")
+    assert extra == {".github/workflows/tier0-python.yml": "A"}, extra
 
 
 def main():
