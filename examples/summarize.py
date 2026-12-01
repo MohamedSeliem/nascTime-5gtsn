@@ -2,7 +2,7 @@
 """Summaries of the nascTime 2.0 examples: what each run actually did, read from its own outputs (scalars, vectors
 and the TT logs). Used by examples/*/run.sh and by bin/nasctime-smoke.
 
-    python3 examples/summarize.py <bridge|gptp-tc|multi-ue|tas> <results dir>
+    python3 examples/summarize.py <bridge|gptp-tc|multi-ue|tas|frer> <results dir>
 
 Prints a short report and a list of expectation checks; exit 0 when every check holds, 1 otherwise.
 The checks describe what the example is meant to show. They are engineering checks of a working build, not a
@@ -12,6 +12,7 @@ import csv
 import glob
 import os
 import statistics
+import struct
 import sys
 from collections import defaultdict
 
@@ -85,6 +86,46 @@ def clock_offsets_us(res, cfg, slave, gm, t_from=0.5):
     if len(g) <= 2:                                        # an ideal GM clock records no samples: GM time = sim time
         return [(val - t) * 1e6 for t, val in s if t >= t_from]
     return [(val - g[t]) * 1e6 for t, val in s if t >= t_from and t in g]
+
+
+def pcapng_frames(path):
+    """[(interface name, time s, vlan or None, R-TAG sequence number or None)] of every Ethernet frame in a pcapng
+    file (INET's PcapRecorder, one interface description per recorded port)"""
+    frames, ifs = [], []
+    if not os.path.isfile(path):
+        return frames
+    data = open(path, "rb").read()
+    o = 0
+    while o + 12 <= len(data):
+        btype, blen = struct.unpack_from("<II", data, o)
+        body = data[o + 8:o + blen - 4]
+        if btype == 1:                                     # interface description: if_name (2), if_tsresol (9)
+            name, res, q = "", 1e-6, 8
+            while q + 4 <= len(body):
+                code, ln = struct.unpack_from("<HH", body, q)
+                if code == 0:
+                    break
+                v = body[q + 4:q + 4 + ln]
+                if code == 2:
+                    name = v.decode(errors="replace").rstrip("\0")
+                elif code == 9:
+                    res = 10.0 ** -(v[0] & 0x7f) if not v[0] & 0x80 else 2.0 ** -(v[0] & 0x7f)
+                q += 4 + (ln + 3) // 4 * 4
+            ifs.append((name, res))
+        elif btype == 6:                                   # enhanced packet
+            ifid, hi, lo, cap = struct.unpack_from("<IIII", body, 0)
+            f = body[20:20 + cap]
+            vlan = seq = None
+            e, x = struct.unpack_from(">H", f, 12)[0], 14
+            if e == 0x8100:
+                vlan, e = struct.unpack_from(">H", f, x)[0] & 0x0fff, struct.unpack_from(">H", f, x + 2)[0]
+                x += 4
+            if e == 0xF1C1:                                # IEEE 802.1CB R-TAG: reserved (2), sequence number (2)
+                seq = struct.unpack_from(">H", f, x + 2)[0]
+            name, res = ifs[ifid]
+            frames.append((name, ((hi << 32) | lo) * res, vlan, seq))
+        o += blen
+    return frames
 
 
 # ------------------------------------------------------------------------------------------------ examples -----
@@ -197,7 +238,58 @@ def tas(res):
     return rep, checks
 
 
-EXAMPLES = {"bridge": bridge, "gptp-tc": gptp_tc, "multi-ue": multi_ue, "tas": tas}
+def frer(res):
+    """FrerBridge: IEEE 802.1CB in the TTs. NW-TT numbers and replicates the protected stream onto path A (upf, gnb1,
+    UE 0, VLAN 1) and path B (upf2, gnb2, UE 1, VLAN 2); the DS-TT eliminates duplicates and delivers on VLAN 42.
+    Evidence: the DS-TT capture (pcapng, per port) and the module counters."""
+    rep, checks = [], []
+    outage = (0.41, 0.70)                    # path B is cut 0.4-0.7 s; frames already past the cut arrive within ~10 ms
+    in_outage = {}
+    for cfg in ("FrerTwoPaths", "FrerPathFailure", "FrerOff"):
+        s = scalars(res, cfg)
+        fr = pcapng_frames(os.path.join(run_dir(res, cfg), "pcap", "dsTt.pcapng"))
+        port = {p: [f for f in fr if f[0] == p] for p in ("eth0", "eth1", "eth2")}
+        sent = int(s.get(("listener.app[0].io", "packetSent:count"), 0))
+        rx = int(s.get(("talker.app[0].io", "packetReceived:count"), 0))
+        dup = int(s.get(("dsTt.bridging.streamRelay.merger", "droppedPackets:count"), 0))
+        rep.append(f"[{cfg}] listener sent {sent}, talker received {rx}")
+        for p, path in (("eth0", "A: upf, gnb1, UE 0"), ("eth1", "B: upf2, gnb2, UE 1")):
+            vl = sorted({f[2] for f in port[p]}, key=str)
+            sq = [f[3] for f in port[p] if f[3] is not None]
+            rep.append(f"  DS-TT {p} (path {path}): {len(port[p])} frames, VLANs {vl}, R-TAG on "
+                       f"{len(sq)}, sequence numbers " + (f"{min(sq)}..{max(sq)} ({len(set(sq))} distinct)" if sq else "-"))
+        seqs = {f[3] for p in ("eth0", "eth1") for f in port[p] if f[3] is not None}
+        out = port["eth2"]
+        n_in = sum(outage[0] <= f[1] < outage[1] for f in out)
+        in_outage[cfg] = n_in
+        rep.append(f"  DS-TT eth2 (to the talker): {len(out)} frames, VLANs {sorted({f[2] for f in out}, key=str)}, "
+                   f"R-TAG on {sum(f[3] is not None for f in out)}; delivered during the path B outage: {n_in}")
+        rep.append(f"  DS-TT eliminated {dup} duplicates; frames per path: UE 0 {int(s.get(('ue[0].eth[0].macLayer.server', 'outgoingPackets:count'), 0))}, "
+                   f"UE 1 {int(s.get(('ue[1].eth[0].macLayer.server', 'outgoingPackets:count'), 0))}; GTP-U at gnb1 "
+                   f"{int(s.get(('gnb1.udp', 'packetReceived:count'), 0))}, gnb2 {int(s.get(('gnb2.udp', 'packetReceived:count'), 0))}")
+        if cfg == "FrerOff":
+            checks.append(("FrerOff: no replication (no R-TAG), path B only (nothing on path A)",
+                           not port["eth0"] and port["eth1"] and all(f[3] is None and f[2] == 42 for f in port["eth1"])))
+            continue
+        a, b = ([f[3] for f in port[p]] for p in ("eth0", "eth1"))
+        checks.append((f"{cfg}: each path carries only its member stream, R-tagged (A: VLAN 1, B: VLAN 2; no flooding)",
+                       a and b and {f[2] for f in port["eth0"]} == {1} and {f[2] for f in port["eth1"]} == {2}
+                       and None not in a and None not in b))
+        checks.append((f"{cfg}: sequence numbers are consecutive from 0 on path A", a == list(range(len(a)))))
+        checks.append((f"{cfg}: one frame per sequence number to the talker, VLAN 42 without R-TAG; the rest eliminated",
+                       len(out) == len(seqs) == rx and dup == len(a) + len(b) - len(seqs)
+                       and all(f[2] == 42 and f[3] is None for f in out)))
+        checks.append((f"{cfg}: the talker receives every frame sent (the last one, sent at the end, may be in flight)",
+                       rx >= sent - 1))
+        if cfg == "FrerPathFailure":
+            checks.append(("FrerPathFailure: path B is silent during its outage", not any(outage[0] <= f[1] < outage[1] for f in port["eth1"])))
+    checks.append(("FrerPathFailure delivers through the outage as FrerTwoPaths does; FrerOff delivers nothing then",
+                   in_outage["FrerTwoPaths"] > 0 and in_outage["FrerPathFailure"] == in_outage["FrerTwoPaths"]
+                   and in_outage["FrerOff"] == 0))
+    return rep, checks
+
+
+EXAMPLES = {"bridge": bridge, "gptp-tc": gptp_tc, "multi-ue": multi_ue, "tas": tas, "frer": frer}
 
 
 def main(argv):

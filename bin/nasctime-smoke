@@ -6,7 +6,7 @@ options) and checks that the bridge components and traffic paths were actually e
 started. Not a validation of results.
 
     bin/nasctime-smoke [--keep] [scenario ...]      scenarios: classes m1-bridge m2-gptp multi-ue tas
-                                                     ex-bridge ex-gptp-tc ex-multi-ue ex-tas (default: all)
+                                                     ex-bridge ex-gptp-tc ex-multi-ue ex-tas ex-frer (default: all)
 The ex-* scenarios run the user examples (examples/<name>/omnetpp.ini, every configuration) and apply the checks of
 examples/summarize.py.
 
@@ -147,7 +147,8 @@ def sc_tas(tmp):
 
 
 EXAMPLE_CONFIGS = {"bridge": ("BridgeIdle", "BridgeLoaded"), "gptp-tc": ("NotTimeAware", "TimeAware"),
-                   "multi-ue": ("MultiUe",), "tas": ("TasOpen", "TasGated")}
+                   "multi-ue": ("MultiUe",), "tas": ("TasOpen", "TasGated"),
+                   "frer": ("FrerTwoPaths", "FrerPathFailure", "FrerOff")}
 
 
 def example(name):
@@ -173,7 +174,8 @@ def example(name):
 
 SCENARIOS = {"classes": sc_classes, "m1-bridge": sc_m1_bridge, "m2-gptp": sc_m2_gptp, "multi-ue": sc_multi_ue,
              "tas": sc_tas, "ex-bridge": example("bridge"), "ex-gptp-tc": example("gptp-tc"),
-             "ex-multi-ue": example("multi-ue"), "ex-tas": example("tas")}
+             "ex-multi-ue": example("multi-ue"), "ex-tas": example("tas"),
+             "ex-frer": example("frer")}
 
 
 def main(argv):

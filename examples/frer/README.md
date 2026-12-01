@@ -1,0 +1,57 @@
+# Example: IEEE 802.1CB FRER over two disjoint 5G paths
+
+```
+                 +-- eth0 -- upf  -- gnb1 ~~ ue[0] -- eth0 --+
+listener -- NW-TT                                            DS-TT -- talker
+                 +-- eth1 -- upf2 -- gnb2 ~~ ue[1] -- eth1 --+
+```
+
+**Network:** `nasctime.simulations.frer.FrerBridge` (`simulations/frer/FrerBridge.ned`). The setup is:
+- unmodified Simu5G 1.8.1, with the TTs being nascTime's `PassThroughTt`;
+- each UE has its own Ethernet PDU session, anchored at the gateway UPF of its gNB;
+- path A is `upf → gnb1 → ue[0]` and path B is `upf2 → gnb2 → ue[1]`. They share no 5G node.
+
+**Protected stream (downlink).** The listener sends 100 B frames every 20 ms to the talker, on VLAN 42 with PCP 5.
+
+**FRER.** These are INET 4.7's native IEEE 802.1CB functions in the translators (`hasStreamRedundancy`); no nascTime C++ is involved.
+
+| Where | What |
+|---|---|
+| NW-TT | **Identification:** the stream is identified by destination MAC, VLAN and PCP (a packet filter on the frame's MAC, VLAN and PCP tags; no packet-name matching).<br>**Sequence numbers:** the NW-TT adds them (R-TAG).<br>**Replication:** into member stream A (VLAN 1, port `eth0`) and member stream B (VLAN 2, port `eth1`), with static forwarding entries. |
+| DS-TT | **Decoding:** member A by port `eth0` and VLAN 1; member B by `eth1` and VLAN 2.<br>**Elimination:** duplicates are eliminated by sequence number.<br>**Delivery:** one copy per frame goes to the talker on VLAN 42, without the R-TAG. |
+
+**Configurations:**
+- `FrerTwoPaths`: both paths up.
+- `FrerPathFailure`: path B is interrupted from 0.4 s to 0.7 s (its N6 link, NW-TT `eth1` ↔ `upf2`, is cut).
+- `FrerOff`: no replication. The stream uses path B only, with the same interruption.
+
+## Run
+
+```bash
+examples/frer/run.sh
+```
+
+## What it shows
+
+The evidence is the DS-TT's per-port capture (`results/<config>/pcap/dsTt.pcapng`, readable in Wireshark) and the module counters. Output of the reference build (46 frames sent; the last one is sent at the end of the run):
+
+| | Path A (DS-TT `eth0`) | Path B (DS-TT `eth1`) | Eliminated | To the talker (`eth2`) | Delivered 0.41–0.70 s |
+|---|---|---|---|---|---|
+| `FrerTwoPaths` | 45, VLAN 1, R-TAG seq 0..44 | 45, VLAN 2, R-TAG seq 0..44 | 45 | **45**, VLAN 42, no R-TAG | 14 |
+| `FrerPathFailure` | 45, VLAN 1, seq 0..44 | 30, VLAN 2 (none during the outage) | 30 | **45** | **14** |
+| `FrerOff` | 0 | 30, VLAN 42 | 0 | **30** | **0** |
+
+- **The R-TAG crosses the 5G system.** The sequence numbers added by the NW-TT arrive at the DS-TT through both Ethernet PDU sessions.
+- **No flooding.** Each path carries only its own member stream (path A only VLAN 1, path B only VLAN 2).
+- **Elimination.** The talker receives exactly one frame per sequence number, without the R-TAG.
+- **Path failure.** With FRER, path A carries the stream through path B's outage and nothing is lost. Without FRER, the 15 frames sent during the outage are lost.
+
+## Notes
+
+- **Two INET settings at the DS-TT.**
+  - **Merger mapped to `""`.** The merger maps both member streams to `""` (end of stream). With a named output, INET's stream encoder would insert a new R-TAG.
+  - **R-TAG excluded at the direction reverser.** `excludeEncapsulationProtocols = ["ieee8021rtag"]`, so that the received R-TAG is not copied onto the forwarded frame.
+  
+  The surviving copy keeps its member VLAN through the relay. INET's VLAN policy layer translates it back to VLAN 42 at the talker port.
+- **One protected stream per DS-TT.** INET keeps one sequence-number history per merger output, and this configuration uses the single output `""`. Several protected streams would need named outputs, and with INET 4.7 the delivered frames would then carry an R-TAG.
+- **Downlink only.** The example has no uplink FRER, and it uses neither a single-UPF variant nor NR-DC.
