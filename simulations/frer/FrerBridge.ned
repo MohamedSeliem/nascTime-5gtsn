@@ -14,6 +14,7 @@ import inet.node.ethernet.Eth10G;
 import inet.node.ethernet.Eth1G;
 import inet.node.inet.Router;
 import inet.node.inet.StandardHost;
+import inet.node.tsn.TsnSwitch;
 import nasctime.tt.PassThroughTt;
 import simu5g.common.binder.Binder;
 import simu5g.common.carrierAggregation.CarrierAggregation;
@@ -26,17 +27,20 @@ import simu5g.world.radio.LteChannelControl;
 
 //
 // nascTime 2.0: a 5G-TSN bridge with two disjoint 5G transport paths, for IEEE 802.1CB frame replication and
-// elimination (FRER) in the translators. Unmodified Simu5G 1.8.1: a session is anchored at the gateway UPF of the
-// gNB the UE is attached to, so each path has its own UPF.
+// elimination (FRER). Replication in the NW-TT; one DS-TT per UE; elimination in an external TSN switch (sw) on the
+// device side. Unmodified Simu5G 1.8.1: a session is anchored at the gateway UPF of the gNB the UE is attached to,
+// so each path has its own UPF.
 //
-//                   +-- eth0 -- upf  -- gnb1 ~~ ue[0] -- eth0 --+
-//   listener -- eth2  NW-TT                                    DS-TT  eth2 -- talker
-//                   +-- eth1 -- upf2 -- gnb2 ~~ ue[1] -- eth1 --+
+//                   +-- eth0 -- upf  -- gnb1 ~~ ue[0] -- DS-TT[0] -- eth0 --+
+//   listener -- eth2  NW-TT                                              sw  eth2 -- talker
+//                   +-- eth1 -- upf2 -- gnb2 ~~ ue[1] -- DS-TT[1] -- eth1 --+
 //
-// Path A: NW-TT eth0 - upf (N6) - gnb1 (N3) - ue[0] - DS-TT eth0.
-// Path B: NW-TT eth1 - upf2 (N6) - gnb2 (N3, gnb2.gateway = "upf2") - ue[1] - DS-TT eth1.
-// The translators are nasctime.tt.PassThroughTt (INET TsnSwitch); with hasStreamRedundancy they use INET's native
-// stream identification, sequence numbering (R-TAG), splitting, encoding, decoding and merging.
+// Path A: NW-TT eth0 - upf (N6) - gnb1 (N3) - ue[0] - DS-TT[0] - sw eth0.
+// Path B: NW-TT eth1 - upf2 (N6) - gnb2 (N3, gnb2.gateway = "upf2") - ue[1] - DS-TT[1] - sw eth1.
+// DS-TT[k] ports: eth0 = its UE, eth1 = the switch.
+// The translators are nasctime.tt.PassThroughTt (INET TsnSwitch); the switch is an INET TsnSwitch. With
+// hasStreamRedundancy they use INET's native stream identification, sequence numbering (R-TAG), splitting, encoding,
+// decoding and merging.
 // server and router serve IP sessions only (none here); they keep the core network as in the other nascTime networks.
 //
 network FrerBridge
@@ -46,7 +50,7 @@ network FrerBridge
         upf.hasEthernetBridge = default(true);
         upf2.hasEthernetBridge = default(true);
         gnb2.gateway = default("upf2");
-        @display("bgb=1000,700");
+        @display("bgb=1100,700");
     submodules:
         scenarioManager: ScenarioManager {
             @display("p=50,325;is=s");
@@ -96,11 +100,14 @@ network FrerBridge
         ue[2]: NrUe {
             @display("p=800,160,col,110");
         }
-        dsTt: PassThroughTt {
-            @display("p=900,215");
+        dsTt[2]: PassThroughTt {
+            @display("p=900,160,col,110");
+        }
+        sw: TsnSwitch {
+            @display("p=1000,215");
         }
         talker: <default("StandardHost")> like INetworkNode {
-            @display("p=900,350;i=device/device");
+            @display("p=1000,350;i=device/device");
         }
     connections:
         server.pppg++ <--> Eth10G <--> router.pppg++;
@@ -112,8 +119,10 @@ network FrerBridge
         upf.dnEthg <--> Eth1G <--> nwTt.ethg++;
         upf2.dnEthg <--> Eth1G <--> nwTt.ethg++;
         nwTt.ethg++ <--> Eth1G <--> listener.ethg++;
-        // DS-TT ports: eth0 = path A (ue[0]), eth1 = path B (ue[1]), eth2 = talker
-        ue[0].ethg++ <--> Eth1G <--> dsTt.ethg++;
-        ue[1].ethg++ <--> Eth1G <--> dsTt.ethg++;
-        dsTt.ethg++ <--> Eth1G <--> talker.ethg++;
+        // one DS-TT per UE; switch ports: eth0 = path A (DS-TT[0]), eth1 = path B (DS-TT[1]), eth2 = talker
+        for k=0..1 {
+            ue[k].ethg++ <--> Eth1G <--> dsTt[k].ethg++;
+            dsTt[k].ethg++ <--> Eth1G <--> sw.ethg++;
+        }
+        sw.ethg++ <--> Eth1G <--> talker.ethg++;
 }

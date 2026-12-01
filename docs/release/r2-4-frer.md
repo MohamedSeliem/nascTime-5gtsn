@@ -1,5 +1,7 @@
 # R2-4 — native IEEE 802.1CB FRER (implementation and test report)
 
+**Topology superseded by R2-6** ([`r2-6-frer-topology.md`](r2-6-frer-topology.md)): one DS-TT per UE, with duplicate elimination in an external TSN switch. This record describes the R2-4 state as merged.
+
 **Base:** `m2/continuation` at `d11137d`.
 **Stack:** OMNeT++ 6.5.0, INET 4.7.0, unmodified Simu5G 1.8.1.
 **Scope:** downlink only, with no fork, no NR-DC and no nascTime C++.
