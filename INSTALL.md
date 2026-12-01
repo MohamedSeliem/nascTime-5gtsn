@@ -1,69 +1,182 @@
-# INSTALLATION INSTRUCTIONS
+# Installing nascTime 2.0
 
-nascTime can be built on any platform supported by the Simu5G and INET frameworks.
+nascTime 2.0 needs exactly these versions:
 
-## Prerequisites
+| Component | Version | Source |
+|---|---|---|
+| OMNeT++ | 6.5.0 | <https://github.com/omnetpp/omnetpp/releases/tag/omnetpp-6.5.0> |
+| INET | 4.7.0 | <https://github.com/inet-framework/inet/releases/tag/v4.7.0> |
+| Simu5G | 1.8.1, **unmodified** official release | <https://github.com/Unipisa/Simu5G/releases/tag/v1.8.1> |
+| nascTime | 2.0 (this repository, `master`) | this repository |
 
-You should have:
+**Also required:**
+- Linux x86_64 (tested on Ubuntu 24.04);
+- Python 3.8 or later, used by the smoke test and the example summaries;
+- `git`;
+- about 15 GB of free disk space;
+- about 1–2 hours to build the stack on 4 cores.
 
-* a working OMNeT++ v6.4.0 (or later) installation. (Download from http://omnetpp.org)
-* a working INET Framework (v4.6.0) installation. (Download from http://inet.omnetpp.org)
-* a working Simu5G (v1.5.0) installation, built against the above INET version. (Download from http://simu5g.org)
+> **Do not use `opp_env install nasctime`.** `opp_env`'s `nasctime-1.0.1` project is nascTime **1.x**, which depends on a patched Simu5G (`simu5g_nasctime`). nascTime 2.0 is built from this repository on the official Simu5G 1.8.1.
 
-**Which Simu5G:** vanilla v1.5.0 covers everything except IEEE 802.1CB FRER. The FRER scenarios under `simulations/demos/frer_test/` — and therefore a complete `make tests` run — require [nascTime's Simu5G fork](https://github.com/MohamedSeliem/Simu5G/tree/nasctime-v1.0) at tag `nasctime-v1.0`, which adds the transport-diversity support vanilla Simu5G lacks. The fork is a strict superset of v1.5.0, so if you are unsure which scenarios you will run, use the fork and avoid rebuilding later. See "Which Simu5G do I need?" in the README for the exact split.
+## 1. Install OMNeT++, INET and Simu5G with opp_env (recommended)
 
-Make sure your OMNeT++ installation works OK (e.g. try running the samples) and is on your `PATH` (to test, try the command `which nedtool`). Confirm Simu5G's own examples run correctly before continuing — this rules out most environment issues before adding nascTime on top.
+[`opp_env`](https://github.com/omnetpp/opp_env) downloads, patches and builds matching versions of OMNeT++, INET and Simu5G in one workspace.
 
-## Installing nascTime using opp_env (recommended)
+1. Install `opp_env`. Version 0.36 or later lists all three projects; check with `opp_env list`. One way is in a virtual environment:
 
-`opp_env` is the supported way to set up a working nascTime environment — it installs and pins the exact OMNeT++/INET/Simu5G versions nascTime is developed against, avoiding version-mismatch issues.
-
-1. Make sure [opp_env](https://github.com/omnetpp/opp_env) is correctly installed on your machine (macOS and Linux; Windows users can run it inside WSL2).
-2. Create an opp_env workspace in an empty directory with `opp_env init`.
-3. Install Simu5G and its dependencies (including OMNeT++ and INET) with `opp_env install simu5g-1.5.0`. If you need FRER, replace the installed `simu5g-1.5.0` working copy with a checkout of the fork at tag `nasctime-v1.0` and rebuild it in place — `opp_env` only knows about the released Simu5G versions.
-4. Clone nascTime into the same workspace directory, alongside the `inet-*`/`simu5g-*`/`omnetpp-*` directories `opp_env` created:
+   ```bash
+   python3 -m venv ~/opp_env-venv
    ```
-   git clone <nascTime repo URL> nascTime
+
+   ```bash
+   ~/opp_env-venv/bin/pip install opp_env
    ```
-5. Open a development shell scoped to this workspace with:
+
+   ```bash
+   export PATH="$HOME/opp_env-venv/bin:$PATH"
    ```
-   opp_env shell
+
+2. Create a workspace directory and initialise it. There are **two alternative ways** to initialise the workspace; **run only one of them**.
+
+   ```bash
+   mkdir ~/nasctime-ws && cd ~/nasctime-ws
    ```
-   Do this from within the workspace directory. This activates the correct OMNeT++/INET/Simu5G versions for the current shell session — **required** before building or running nascTime; a plain `. setenv` from an old or unrelated OMNeT++ installation will not work and will fail with an "opp_env shell" error from `Makefile.inc`.
-6. From inside that shell, either start the IDE, or continue from the command line as described below.
 
-## Building nascTime from the command line
+   **Option A, with Nix (default).** `opp_env` uses [Nix](https://nixos.org/download/) to provide every compiler and library. Install Nix first, then:
 
-1. From within an `opp_env shell` (step 5 above), change into the `nascTime` directory.
-2. Type `make`. This regenerates `src/Makefile` automatically (via `make makefiles`, run as part of `make`'s dependency chain) and then builds `src/libnasctime.so`. nascTime builds as a shared library, not a standalone executable.
-   * nascTime's top-level `Makefile` locates INET and Simu5G through the `INET_ROOT` and `SIMU5G_ROOT` environment variables, exactly as Simu5G consumes `INET_ROOT`. There is no sibling-directory fallback. An `opp_env shell` exports both for you; otherwise source each project's own `setenv`, or override explicitly:
-     ```
-     make INET_ROOT=/path/to/inet SIMU5G_ROOT=/path/to/simu5g
-     ```
-     The build stops with a diagnostic if either variable is unset or does not point at a tree containing `src/`.
-3. Use `make MODE=debug` to build the debug version alongside the release build — both can coexist; make sure whichever one you actually run (via Qtenv or the command line) has been rebuilt after any source change, since only the mode you built is updated.
-4. Source nascTime's own `setenv` from the project root to put `bin/` on your `PATH`, then run examples from the `simulations/demos/` (user-facing scenarios) or `tests/` (validation/regression scenarios) directories, e.g.:
+   ```bash
+   opp_env init
    ```
-   . setenv
-   cd simulations/demos/frer_test
-   nasctime -f frer_dualconn.ini
+
+   **Option B, without Nix (nixless).** Use this instead of option A:
+
+   ```bash
+   opp_env init --nixless-workspace
    ```
-   (adjust the `.ini` filename to the scenario you want to run). The `nasctime` launcher wraps `opp_run` with the right `-l` and NED paths; use `nasctime_dbg` for the debug library. Note that `frer_dualconn.ini` is a FRER scenario and needs the Simu5G fork.
-5. Run the fingerprint regression suite with `make tests` from the project root. See `tests/fingerprint/README` for what a failure means and how to re-record baselines.
 
-## Building nascTime from the IDE
+   A nixless workspace requires the system to provide the prerequisites of OMNeT++ (see the [OMNeT++ 6.5 Installation Guide](https://doc.omnetpp.org/omnetpp/InstallGuide.pdf)) and of INET 4.7. INET 4.7 needs Z3 and the FFmpeg libraries. On Ubuntu 24.04:
 
-1. Make sure INET and Simu5G projects are both open and correctly built in your workspace.
-2. Import nascTime using `File | Import | General | Existing Projects into Workspace`. Select the workspace directory as the root, and do **not** check "Copy projects into workspace". Click Finish.
-3. Right-click the nascTime project, `Properties | Project References`, and tick both `inet` and `simu5g` (or whatever their exact project names are in your workspace). Click "Apply and Close".
-4. Build with Ctrl-B (`Project | Build All`).
-5. To run an example from the IDE, select a simulation folder under `simulations/demos/` or `tests/`, and click Run on the toolbar.
+   ```bash
+   sudo apt-get install build-essential clang lld gdb bison flex perl python3 python3-dev python3-venv \
+     libxml2-dev zlib1g-dev pkg-config git curl doxygen graphviz xdg-utils \
+     qt6-base-dev qt6-base-dev-tools libqt6svg6-dev qt6-wayland libwebkit2gtk-4.1-0 \
+     libz3-dev libavcodec-dev libavformat-dev libavutil-dev libswresample-dev
+   ```
 
-## Cleaning up
+   Without Qt, OMNeT++'s configure step stops with "Qtenv cannot find qmake". Without Z3 or FFmpeg, INET's build stops on `z3++.h` or `libavcodec/avcodec.h`.
 
-* `make clean` — removes build outputs for the current mode.
-* `make cleanall` — removes build outputs for both release and debug modes, and removes the generated `src/Makefile`.
+3. Install and build the three projects (release mode only):
 
----
+   ```bash
+   opp_env install --build-modes release omnetpp-6.5.0 inet-4.7.0 simu5g-1.8.1
+   ```
 
-Mohamed Seliem
+4. Open a shell with the environment of all three projects. Use it for every later step:
+
+   ```bash
+   opp_env shell --build-modes release simu5g-1.8.1
+   ```
+
+   In that shell, `opp_run` is on the `PATH`, and `INET_ROOT` and `SIMU5G_ROOT` point to the workspace's `inet-4.7.0` and `simu5g-1.8.1`. Check:
+
+   ```bash
+   opp_run -v | head -2; echo "$INET_ROOT"; echo "$SIMU5G_ROOT"
+   ```
+
+### Alternative: manual installation
+
+Install the three release tarballs from the table above, each per its own instructions:
+- the OMNeT++ Installation Guide;
+- INET's `INSTALL`;
+- Simu5G's `INSTALL`.
+
+Build INET and Simu5G in release mode. Before building or running nascTime, set up the environment in every shell:
+
+```bash
+source <omnetpp-6.5.0>/setenv
+```
+
+```bash
+export INET_ROOT=<path>/inet-4.7.0 SIMU5G_ROOT=<path>/simu5g-1.8.1
+```
+
+## 2. Build nascTime 2.0
+
+In the environment from step 1:
+
+```bash
+git clone https://github.com/MohamedSeliem/nascTime-5gtsn.git
+```
+
+```bash
+cd nascTime-5gtsn
+```
+
+```bash
+make -j"$(nproc)"
+```
+
+This builds `src/libnasctime.so`, which contains all nascTime 2.0 modules. The legacy v1 sources in the tree are not compiled.
+
+## 3. Check the build: smoke test
+
+```bash
+make smoke
+```
+
+This takes about a minute. It runs representative scenarios and all example configurations for a short simulated time through `bin/nasctime`. It checks that traffic, time synchronisation, gates and FRER actually worked, not only that the simulator started. The last line must be:
+
+```
+nasctime smoke: PASS
+```
+
+`make tests` does the same. Run single scenarios with `bin/nasctime-smoke <scenario>`:
+- `classes`, `m1-bridge`, `m2-gptp`, `multi-ue`, `tas`;
+- `ex-bridge`, `ex-gptp-tc`, `ex-multi-ue`, `ex-tas`, `ex-frer`.
+
+Add `--keep` to keep the outputs.
+
+## 4. Run the examples
+
+```bash
+bin/run-examples.sh
+```
+
+This runs all five examples (under a minute) and ends with `examples: all 5 as expected`. To run one example, use `examples/<name>/run.sh` (`bridge`, `gptp-tc`, `multi-ue`, `tas`, `frer`). Each example's README explains its scenario and the expected output; see [`examples/README.md`](examples/README.md).
+
+Results are written to `examples/<name>/results/`, which is replaced on every run. To run one configuration by hand, graphically for example, use:
+
+```bash
+cd examples/gptp-tc && ../../bin/nasctime -u Qtenv -f omnetpp.ini -c TimeAware
+```
+
+`bin/nasctime` (release) and `bin/nasctime_dbg` (debug, after `make MODE=debug` with debug builds of INET and Simu5G) load `libnasctime` and set the NED path (`src`, `simulations`, Simu5G, INET). They also exclude the legacy v1 packages.
+
+## Optional: research regression suites and runners
+
+**Regression suites.** The Python suites under `simulations/m2/check` are the research regression suites that CI runs (tier-0). They need only Python 3 and `git`; most need no simulator. Each suite is run from that directory, for example:
+
+```bash
+cd simulations/m2/check && python3 -B test_tsnaf_compile.py
+```
+
+**Research runners.** The research runners (`simulations/m2/*.sh`) use a separate library. Build it with:
+
+```bash
+make m2lib
+```
+
+Never load `libnasctime_m2` and `libnasctime` together.
+
+## Troubleshooting
+
+| Symptom | Cause |
+|---|---|
+| `INET_ROOT is not set` / `SIMU5G_ROOT is not set` | Not in the environment of step 1 (`opp_env shell …`, or `setenv` + `export`) |
+| `unable to find library -lsimu5g` or `-lINET` | INET or Simu5G not built in release mode, or `SIMU5G_ROOT` / `INET_ROOT` points to a source tree that has not been built |
+| NED errors mentioning `nasctime.nodes`, `NRUeDsTt` or `ethg` | The legacy v1 packages are on the NED path. Run through `bin/nasctime`, and don't set `NASCTIME_NED_EXCLUDE` to an empty value. |
+| A smoke or example check prints `FAIL` | Report it with the output (see the handover checklist in [`docs/release/v2.0-rc1-handover.md`](docs/release/v2.0-rc1-handover.md)) |
+
+## nascTime 1.x
+
+The installation instructions for nascTime 1.x (OMNeT++ 6.4, INET 4.6, Simu5G 1.5.0 and its fork) are in [`docs/legacy/INSTALL-v1.md`](docs/legacy/INSTALL-v1.md).
