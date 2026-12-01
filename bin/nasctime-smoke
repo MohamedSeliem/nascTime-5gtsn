@@ -146,9 +146,11 @@ def sc_tas(tmp):
              all(s.get((f"M2S72Bridge.talker[{k}].app[2].io", "packetReceived:count"), 0) > 0 for k in (0, 1)), "")]
 
 
-EXAMPLE_CONFIGS = {"bridge": ("BridgeIdle", "BridgeLoaded"), "gptp-tc": ("NotTimeAware", "TimeAware"),
-                   "multi-ue": ("MultiUe",), "tas": ("TasOpen", "TasGated"),
-                   "frer": ("FrerTwoPaths", "FrerPathFailure", "FrerOff")}
+EXAMPLE_CONFIGS = {"bridge": ("BridgeIdle", "BridgeLoaded"),
+                   "gptp-tc": ("NotTimeAware", "TimeAware", "UplinkNoCorrection", "UplinkTimeAware"),
+                   "multi-ue": ("MultiUe", "UeToUe"), "tas": ("TasOpen", "TasGated"),
+                   "frer": ("FrerTwoPaths", "FrerPathFailure", "FrerOff", "UplinkFrerTwoPaths",
+                            "UplinkFrerPathFailure", "UplinkFrerOff")}
 
 
 def example(name):
