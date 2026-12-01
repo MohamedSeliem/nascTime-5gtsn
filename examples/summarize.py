@@ -178,10 +178,60 @@ def gptp_tc(res):
         else:
             checks.append(("NotTimeAware: no correction, slave offset reflects the 5G path (> 100 us)",
                            not c and bool(off) and max(abs(x) for x in off) > 100.0))
+    for cfg in ("UplinkNoCorrection", "UplinkTimeAware"):        # grandmaster talker (UE side), slave listener
+        off = clock_offsets_us(res, cfg, "listener.clock", "talker.clock")
+        rep.append(f"[{cfg}] uplink: grandmaster talker (behind the DS-TT), slave listener (behind the NW-TT)")
+        if off:
+            rep.append(f"  slave (listener) clock - grandmaster (talker) clock, t >= 0.5 s: "
+                       f"{len(off)} samples, max |offset| {max(abs(x) for x in off):.3f} us, last {off[-1]:.3f} us")
+        ing = [r for r in tt_log(res, cfg, "M1Bridge.dsTt.eth[1].trafficConditionerLayer.syncIn.sync.csv")
+               if r.get("event") == "corrected"]
+        c, res_ms = corrections(tt_log(res, cfg, "M1Bridge.nwTt.eth[1].trafficConditionerLayer.syncOut.sync.csv"))
+        if c:
+            rep.append(f"  DS-TT: {len(ing)} Syncs timestamped on ingress (Follow_Up + link delay to the grandmaster)")
+            rep.append(f"  NW-TT: {len(c)} Syncs corrected; uplink residence through the 5G system {stats_ms(res_ms)}")
+        else:
+            rep.append("  TTs: no Sync correction (correctionField carries no 5G residence)")
+        if cfg == "UplinkTimeAware":
+            checks.append(("UplinkTimeAware: Syncs timestamped at the DS-TT and corrected at the NW-TT (residence > 0)",
+                           len(c) >= 5 and len(ing) >= len(c) and all(x > 0 for x in res_ms)))
+            checks.append(("UplinkTimeAware: network-side slave within 1 us of the UE-side grandmaster",
+                           bool(off) and max(abs(x) for x in off) < 1.0))
+        else:
+            checks.append(("UplinkNoCorrection: no correction, slave offset reflects the uplink 5G path (> 100 us)",
+                           not c and bool(off) and max(abs(x) for x in off) > 100.0))
     return rep, checks
 
 
-def multi_ue(res, cfg="MultiUe"):
+def multi_ue(res):
+    rep, checks = multi_ue_base(res)
+    r2, c2 = ue_to_ue(res)
+    return rep + r2, checks + c2
+
+
+def ue_to_ue(res, cfg="UeToUe", converged=1.5):
+    """M2S72Bridge N = 2: grandmaster talker[0] behind DS-TT 0; slaves talker[1] (DS-TT 1) and listener (NW-TT)"""
+    rep, checks = [f"[{cfg}] grandmaster talker[0] behind DS-TT 0; slaves talker[1] behind DS-TT 1 and listener behind the NW-TT"], []
+    ing = [r for r in tt_log(res, cfg, "M2S72Bridge.dsTt[0].eth[1].trafficConditionerLayer.syncIn.sync.csv")
+           if r.get("event") == "corrected"]
+    rep.append(f"  DS-TT 0: {len(ing)} Syncs timestamped on ingress")
+    for who, tt, f in (("talker[1]", "DS-TT 1", "M2S72Bridge.dsTt[1].eth[1].trafficConditionerLayer.syncOut.sync.csv"),
+                       ("listener", "NW-TT", "M2S72Bridge.nwTt.eth[1].trafficConditionerLayer.syncOut.sync.csv")):
+        c, res_ms = corrections(tt_log(res, cfg, f))
+        off_all = clock_offsets_us(res, cfg, f"{who}.clock", "talker[0].clock", t_from=0.5)
+        off = clock_offsets_us(res, cfg, f"{who}.clock", "talker[0].clock", t_from=converged)
+        rep.append(f"  {tt}: {len(c)} Syncs corrected; residence {stats_ms(res_ms)}")
+        rep.append(f"  {who} clock - grandmaster clock: max |offset| t >= 0.5 s "
+                   + (f"{max(abs(x) for x in off_all):.3f} us" if off_all else "-") + f"; t >= {converged} s (converged) "
+                   + (f"{max(abs(x) for x in off):.3f} us" if off else "-"))
+        checks.append((f"{cfg}: {tt} corrects every Sync from DS-TT 0 (residence > 0)",
+                       len(c) >= 5 and len(ing) >= len(c) and all(x > 0 for x in res_ms)))
+        checks.append((f"{cfg}: {who} within 1 us of the grandmaster after convergence (t >= {converged} s)",
+                       bool(off) and max(abs(x) for x in off) < 1.0))
+    return rep, checks
+
+
+def multi_ue_base(res, cfg="MultiUe"):
     """M2S72Bridge, N UEs / DS-TTs / TSN endpoints, base flows both ways, gPTP to every endpoint"""
     s = scalars(res, cfg)
     n = 0
@@ -239,66 +289,84 @@ def tas(res):
 
 
 def frer(res):
-    """FrerBridge: IEEE 802.1CB FRER. The NW-TT numbers and replicates the protected stream onto path A (upf, gnb1,
-    UE 0, DS-TT 0, VLAN 1) and path B (upf2, gnb2, UE 1, DS-TT 1, VLAN 2); each DS-TT forwards its member stream to
-    the external TSN switch sw, which eliminates duplicates and delivers on VLAN 42.
-    Evidence: the per-port captures (pcapng) of both DS-TTs and the switch, and the module counters."""
+    """FrerBridge: IEEE 802.1CB FRER over path A (upf, gnb1, UE 0, DS-TT 0, VLAN 1) and path B (upf2, gnb2, UE 1,
+    DS-TT 1, VLAN 2). Downlink: the NW-TT numbers and replicates, the external TSN switch sw eliminates. Uplink: sw
+    numbers and replicates, the NW-TT eliminates. Each DS-TT forwards its member stream unchanged.
+    Evidence: the per-port captures (pcapng) of both DS-TTs, the switch and (uplink) the NW-TT, and the counters."""
+    rep, checks = frer_direction(res, "")
+    r2, c2 = frer_direction(res, "Uplink")
+    return rep + r2, checks + c2
+
+
+def frer_direction(res, prefix):
+    up = prefix == "Uplink"
+    sender, receiver = ("talker", "listener") if up else ("listener", "talker")
+    elim = "nwTt" if up else "sw"                            # eliminating node: member A on eth0, B on eth1, out eth2
+    ds_in, ds_out = ("eth1", "eth0") if up else ("eth0", "eth1")     # DS-TT k: from the switch / from its UE
+    dirname = "uplink" if up else "downlink"
     rep, checks = [], []
     outage = (0.41, 0.70)                    # path B is cut 0.4-0.7 s; frames already past the cut arrive within ~10 ms
     in_outage = {}
-    for cfg in ("FrerTwoPaths", "FrerPathFailure", "FrerOff"):
+    names = [prefix + n for n in ("FrerTwoPaths", "FrerPathFailure", "FrerOff")]
+    for cfg in names:
         s = scalars(res, cfg)
         pc = lambda n: pcapng_frames(os.path.join(run_dir(res, cfg), "pcap", n + ".pcapng"))  # noqa: E731
-        sw, dt = pc("sw"), (pc("dsTt0"), pc("dsTt1"))
+        el, sw, dt = pc(elim), pc("sw"), (pc("dsTt0"), pc("dsTt1"))
         port = lambda fr, p: [f for f in fr if f[0] == p]  # noqa: E731
-        sent = int(s.get(("listener.app[0].io", "packetSent:count"), 0))
-        rx = int(s.get(("talker.app[0].io", "packetReceived:count"), 0))
-        dup = int(s.get(("sw.bridging.streamRelay.merger", "droppedPackets:count"), 0))
-        rep.append(f"[{cfg}] listener sent {sent}, talker received {rx}")
-        # DS-TT k: eth0 = from its UE, eth1 = to the switch
+        sent = int(s.get((f"{sender}.app[0].io", "packetSent:count"), 0))
+        rx = int(s.get((f"{receiver}.app[0].io", "packetReceived:count"), 0))
+        dup = int(s.get((f"{elim}.bridging.streamRelay.merger", "droppedPackets:count"), 0))
+        rep.append(f"[{cfg}] {dirname}: {sender} sent {sent}, {receiver} received {rx}")
+        if up:
+            for p, path in (("eth0", "A, to DS-TT 0"), ("eth1", "B, to DS-TT 1")):
+                f_ = port(sw, p)
+                rep.append(f"  switch {p} (replicated, path {path}): {len(f_)} frames, VLANs "
+                           f"{sorted({f[2] for f in f_}, key=str)}, R-TAG on {sum(f[3] is not None for f in f_)}")
         dsok = True
         for k, path in ((0, "A: upf, gnb1, UE 0"), (1, "B: upf2, gnb2, UE 1")):
-            i_, o_ = port(dt[k], "eth0"), port(dt[k], "eth1")
+            i_, o_ = port(dt[k], ds_in), port(dt[k], ds_out)
             same = [(f[2], f[3]) for f in i_] == [(f[2], f[3]) for f in o_]
             dsok = dsok and same
-            rep.append(f"  DS-TT {k} (path {path}): from UE {len(i_)} frames, to the switch {len(o_)} frames; "
-                       f"{'identical VLANs and R-TAGs' if same else 'NOT identical'}")
-        for p, path in (("eth0", "A, from DS-TT 0"), ("eth1", "B, from DS-TT 1")):
-            f_ = port(sw, p)
+            rep.append(f"  DS-TT {k} (path {path}): {'from the switch' if up else 'from UE'} {len(i_)} frames, "
+                       f"{'to UE' if up else 'to the switch'} {len(o_)} frames; {'identical VLANs and R-TAGs' if same else 'NOT identical'}")
+        lbl = "NW-TT" if up else "switch"
+        for p, path in (("eth0", "A, from upf" if up else "A, from DS-TT 0"), ("eth1", "B, from upf2" if up else "B, from DS-TT 1")):
+            f_ = port(el, p)
             sq = [f[3] for f in f_ if f[3] is not None]
-            rep.append(f"  switch {p} (path {path}): {len(f_)} frames, VLANs {sorted({f[2] for f in f_}, key=str)}, R-TAG on "
+            rep.append(f"  {lbl} {p} (path {path}): {len(f_)} frames, VLANs {sorted({f[2] for f in f_}, key=str)}, R-TAG on "
                        f"{len(sq)}, sequence numbers " + (f"{min(sq)}..{max(sq)} ({len(set(sq))} distinct)" if sq else "-"))
-        seqs = {f[3] for p in ("eth0", "eth1") for f in port(sw, p) if f[3] is not None}
-        out = port(sw, "eth2")
+        seqs = {f[3] for p in ("eth0", "eth1") for f in port(el, p) if f[3] is not None}
+        out = port(el, "eth2")
         n_in = sum(outage[0] <= f[1] < outage[1] for f in out)
         in_outage[cfg] = n_in
-        rep.append(f"  switch eth2 (to the talker): {len(out)} frames, VLANs {sorted({f[2] for f in out}, key=str)}, "
+        rep.append(f"  {lbl} eth2 (to the {receiver}): {len(out)} frames, VLANs {sorted({f[2] for f in out}, key=str)}, "
                    f"R-TAG on {sum(f[3] is not None for f in out)}; delivered during the path B outage: {n_in}")
-        rep.append(f"  switch eliminated {dup} duplicates; frames per path: UE 0 {int(s.get(('ue[0].eth[0].macLayer.server', 'outgoingPackets:count'), 0))}, "
-                   f"UE 1 {int(s.get(('ue[1].eth[0].macLayer.server', 'outgoingPackets:count'), 0))}; GTP-U at gnb1 "
-                   f"{int(s.get(('gnb1.udp', 'packetReceived:count'), 0))}, gnb2 {int(s.get(('gnb2.udp', 'packetReceived:count'), 0))}")
-        if cfg == "FrerOff":
-            b = port(sw, "eth1")
-            checks.append(("FrerOff: no replication (no R-TAG), path B only (nothing on path A)",
-                           not port(sw, "eth0") and not dt[0] and b and all(f[3] is None and f[2] == 42 for f in b)))
+        ga, gb = ("upf", "upf2") if up else ("gnb1", "gnb2")      # GTP-U receivers of path A / B
+        rep.append(f"  {lbl} eliminated {dup} duplicates; GTP-U packets per path: {ga} "
+                   f"{int(s.get((ga + '.udp', 'packetReceived:count'), 0))}, {gb} {int(s.get((gb + '.udp', 'packetReceived:count'), 0))}")
+        if cfg.endswith("FrerOff"):
+            b = port(el, "eth1")
+            checks.append((f"{cfg}: no replication (no R-TAG), path B only (nothing on path A)",
+                           not port(el, "eth0") and not dt[0] and b and all(f[3] is None and f[2] == 42 for f in b)))
             continue
-        a, b = ([f[3] for f in port(sw, p)] for p in ("eth0", "eth1"))
+        a, b = ([f[3] for f in port(el, p)] for p in ("eth0", "eth1"))
         checks.append((f"{cfg}: each DS-TT forwards its member stream unchanged (same frames, VLAN and R-TAG in and out)",
                        dsok and all(dt)))
         checks.append((f"{cfg}: each path carries only its member stream, R-tagged (A: VLAN 1, B: VLAN 2; no flooding)",
-                       a and b and {f[2] for f in port(sw, "eth0")} == {1} and {f[2] for f in port(sw, "eth1")} == {2}
+                       a and b and {f[2] for f in port(el, "eth0")} == {1} and {f[2] for f in port(el, "eth1")} == {2}
                        and None not in a and None not in b))
         checks.append((f"{cfg}: sequence numbers are consecutive from 0 on path A", a == list(range(len(a)))))
-        checks.append((f"{cfg}: the switch delivers one frame per sequence number, VLAN 42 without R-TAG; the rest eliminated",
+        checks.append((f"{cfg}: the {lbl} delivers one frame per sequence number, VLAN 42 without R-TAG; the rest eliminated",
                        len(out) == len(seqs) == rx and dup == len(a) + len(b) - len(seqs)
                        and all(f[2] == 42 and f[3] is None for f in out)))
-        checks.append((f"{cfg}: the talker receives every frame sent (the last one, sent at the end, may be in flight)",
+        checks.append((f"{cfg}: the {receiver} receives every frame sent (the last one, sent at the end, may be in flight)",
                        rx >= sent - 1))
-        if cfg == "FrerPathFailure":
-            checks.append(("FrerPathFailure: path B is silent during its outage", not any(outage[0] <= f[1] < outage[1] for f in port(sw, "eth1"))))
-    checks.append(("FrerPathFailure delivers through the outage as FrerTwoPaths does; FrerOff delivers nothing then",
-                   in_outage["FrerTwoPaths"] > 0 and in_outage["FrerPathFailure"] == in_outage["FrerTwoPaths"]
-                   and in_outage["FrerOff"] == 0))
+        if cfg.endswith("FrerPathFailure"):
+            checks.append((f"{cfg}: path B is silent during its outage",
+                           not any(outage[0] <= f[1] < outage[1] for f in port(el, "eth1"))))
+    t, f, o = names
+    checks.append((f"{f} delivers through the outage as {t} does; {o} delivers nothing then",
+                   in_outage[t] > 0 and in_outage[f] == in_outage[t] and in_outage[o] == 0))
     return rep, checks
 
 

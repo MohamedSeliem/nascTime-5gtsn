@@ -1,4 +1,4 @@
-# Example: IEEE 802.1CB FRER over two disjoint 5G paths
+# Example: IEEE 802.1CB FRER over two disjoint 5G paths, downlink and uplink
 
 ```
                  +-- eth0 -- upf  -- gnb1 ~~ ue[0] -- DS-TT[0] -- eth0 --+
@@ -49,6 +49,28 @@ The evidence is the per-port captures of both DS-TTs and the switch (`results/<c
 - **Elimination at the switch.** The talker receives exactly one frame per sequence number, without the R-TAG.
 - **Path failure.** With FRER, path A carries the stream through path B's outage and nothing is lost. Without FRER, the 15 frames sent during the outage are lost.
 
+## Uplink
+
+The same network with the direction reversed. The talker sends the protected stream (100 B, VLAN 42, PCP 5, every 20 ms) to the listener.
+
+| Where | What |
+|---|---|
+| `sw` | **Identification** (destination MAC, VLAN, PCP), **sequence numbers** (R-TAG) and **replication** into member stream A (VLAN 1, to DS-TT[0]) and member stream B (VLAN 2, to DS-TT[1]) |
+| DS-TT[0], DS-TT[1] | No FRER function; each forwards its member stream unchanged to its UE |
+| NW-TT | **Decoding** (`eth0` VLAN 1, `eth1` VLAN 2), **elimination**, and **delivery** to the listener on VLAN 42 without the R-TAG. It uses the same INET settings as `sw` in the downlink. |
+
+**Configurations:** `UplinkFrerTwoPaths`, `UplinkFrerPathFailure` (path B's N6 link, `upf2` → NW-TT `eth1`, cut 0.4–0.7 s), `UplinkFrerOff` (path B only, the same cut). The NW-TT's capture is `results/<config>/pcap/nwTt.pcapng`.
+
+Output of the reference build (46 frames sent):
+
+| | Path A (NW-TT `eth0`) | Path B (NW-TT `eth1`) | Eliminated by the NW-TT | To the listener | Delivered 0.41–0.70 s |
+|---|---|---|---|---|---|
+| `UplinkFrerTwoPaths` | 45, VLAN 1, R-TAG seq 0..44 | 45, VLAN 2, R-TAG seq 0..44 | 45 | **45**, VLAN 42, no R-TAG | 15 |
+| `UplinkFrerPathFailure` | 45 | 30 (none during the outage) | 30 | **45** | **15** |
+| `UplinkFrerOff` | 0 | 30, VLAN 42 | 0 | **30** | **0** |
+
+Each DS-TT sends to its UE exactly the frames it receives from the switch. With FRER, nothing is lost during the outage; without it, 15 frames are lost.
+
 ## Notes
 
 - **Two INET settings at the switch.**
@@ -59,4 +81,4 @@ The evidence is the per-port captures of both DS-TTs and the switch (`results/<c
 - **The DS-TTs** need only a VLAN filter that admits the member VLANs and one static forwarding entry each.
 - **The switch is not time-aware.** The example uses no gPTP; combining it with gPTP would need gPTP configured on the switch.
 - **One protected stream per switch.** INET keeps one sequence-number history per merger output, and this configuration uses the single output `""`. Several protected streams would need named outputs, and with INET 4.7 the delivered frames would then carry an R-TAG.
-- **Downlink only.** The example has no uplink FRER, and it uses neither a single-UPF variant nor NR-DC.
+- **One direction per run.** Downlink and uplink FRER are separate configurations, never combined in one run. The example uses neither a single-UPF variant nor NR-DC.
