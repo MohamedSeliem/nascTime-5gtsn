@@ -122,10 +122,10 @@ This builds `src/libnasctime.so`, which contains all nascTime 2.0 modules. The l
 make smoke
 ```
 
-This takes about 1–2 minutes. It runs representative scenarios and all example configurations for a short simulated time through `bin/nasctime`. It checks that traffic, time synchronisation, gates and FRER actually worked, not only that the simulator started. The last line must be:
+This takes about a minute. It runs representative scenarios and all example configurations for a short simulated time through `bin/nasctime`. It checks that traffic, time synchronisation, gates and FRER actually worked, not only that the simulator started. The last line must be:
 
 ```
-nascTime smoke: PASS
+nasctime smoke: PASS
 ```
 
 `make tests` does the same. Run single scenarios with `bin/nasctime-smoke <scenario>`:
@@ -140,7 +140,7 @@ Add `--keep` to keep the outputs.
 bin/run-examples.sh
 ```
 
-This runs all five examples (about 1–2 minutes) and ends with `examples: all 5 as expected`. To run one example, use `examples/<name>/run.sh` (`bridge`, `gptp-tc`, `multi-ue`, `tas`, `frer`). Each example's README explains its scenario and the expected output; see [`examples/README.md`](examples/README.md).
+This runs all five examples (under a minute) and ends with `examples: all 5 as expected`. To run one example, use `examples/<name>/run.sh` (`bridge`, `gptp-tc`, `multi-ue`, `tas`, `frer`). Each example's README explains its scenario and the expected output; see [`examples/README.md`](examples/README.md).
 
 Results are written to `examples/<name>/results/`, which is replaced on every run. To run one configuration by hand, graphically for example, use:
 
