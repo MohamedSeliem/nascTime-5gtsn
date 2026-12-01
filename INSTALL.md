@@ -36,23 +36,25 @@ nascTime 2.0 needs exactly these versions:
    export PATH="$HOME/opp_env-venv/bin:$PATH"
    ```
 
-2. Create a workspace. In the default mode, `opp_env` uses [Nix](https://nixos.org/download/) to provide every compiler and library; install Nix first.
+2. Create a workspace directory and initialise it. There are **two alternative ways** to initialise the workspace; **run only one of them**.
 
    ```bash
    mkdir ~/nasctime-ws && cd ~/nasctime-ws
    ```
 
+   **Option A, with Nix (default).** `opp_env` uses [Nix](https://nixos.org/download/) to provide every compiler and library. Install Nix first, then:
+
    ```bash
    opp_env init
    ```
 
-   **Without Nix**, create the workspace as nixless instead:
+   **Option B, without Nix (nixless).** Use this instead of option A:
 
    ```bash
    opp_env init --nixless-workspace
    ```
 
-   The system must then provide the prerequisites of OMNeT++ (see the [OMNeT++ 6.5 Installation Guide](https://doc.omnetpp.org/omnetpp/InstallGuide.pdf)) and of INET 4.7. INET 4.7 needs Z3 and the FFmpeg libraries. On Ubuntu 24.04:
+   A nixless workspace requires the system to provide the prerequisites of OMNeT++ (see the [OMNeT++ 6.5 Installation Guide](https://doc.omnetpp.org/omnetpp/InstallGuide.pdf)) and of INET 4.7. INET 4.7 needs Z3 and the FFmpeg libraries. On Ubuntu 24.04:
 
    ```bash
    sudo apt-get install build-essential clang lld gdb bison flex perl python3 python3-dev python3-venv \
