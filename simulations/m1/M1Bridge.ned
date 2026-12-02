@@ -10,7 +10,7 @@ import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
 import inet.node.ethernet.Eth1G;
 import inet.node.ethernet.Eth10G;
 import inet.node.inet.Router;
-import inet.node.contract.INetworkNode;
+import inet.node.contract.IEthernetNetworkNode;
 import inet.node.inet.StandardHost;
 import simu5g.common.binder.Binder;
 import simu5g.common.carrierAggregation.CarrierAggregation;
@@ -73,7 +73,7 @@ network M1Bridge
         router: Router {
             @display("p=351,115;i=device/smallrouter");
         }
-        listener: <default("StandardHost")> like INetworkNode {
+        listener: <default("StandardHost")> like IEthernetNetworkNode {
             @display("p=351,215;i=device/pc");
         }
         upf: Upf {
@@ -85,7 +85,7 @@ network M1Bridge
         ue[1]: NrUe {
             @display("p=500,500");
         }
-        talker: <default("StandardHost")> like INetworkNode {
+        talker: <default("StandardHost")> like IEthernetNetworkNode {
             @display("p=500,650;i=device/device");
         }
         dsTt: PassThroughTt if hasPassThroughTts {

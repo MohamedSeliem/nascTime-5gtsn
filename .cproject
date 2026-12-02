@@ -140,13 +140,13 @@
 	</storageModule>
 	<storageModule moduleId="refreshScope" versionNumber="2">
 		<configuration configurationName="gcc-release">
-			<resource resourceType="PROJECT" workspacePath="/simu5G"/>
+			<resource resourceType="PROJECT" workspacePath="/nascTime"/>
 		</configuration>
 		<configuration configurationName="msvc-debug">
-			<resource resourceType="PROJECT" workspacePath="/simu5G"/>
+			<resource resourceType="PROJECT" workspacePath="/nascTime"/>
 		</configuration>
 		<configuration configurationName="gcc-debug">
-			<resource resourceType="PROJECT" workspacePath="/simu5G"/>
+			<resource resourceType="PROJECT" workspacePath="/nascTime"/>
 		</configuration>
 	</storageModule>
 	<storageModule moduleId="org.eclipse.cdt.core.LanguageSettingsProviders"/>

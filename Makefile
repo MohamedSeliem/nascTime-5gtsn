@@ -58,8 +58,6 @@ checkenvir:
 MAKEMAKE_OPTIONS := $(shell sed -n 's/.*makemake-options\s*=\s*"\([^"]*\)".*/\1/p' .oppbuildspec | sed 's/--meta:export-include-path/-I./g' | sed 's/--deep/-f --deep/g' | sed 's/ --meta:[^ ]*//g')
 # Add the options that pull in the INET and Simu5G dependencies.
 MAKEMAKE_OPTIONS := $(MAKEMAKE_OPTIONS) -KINET_PROJ=$(INET_ROOT) -KSIMU5G_PROJ=$(SIMU5G_ROOT) -DINET_IMPORT -DSIMU5G_IMPORT -I. -I$$\(INET_PROJ\)/src -I$$\(SIMU5G_PROJ\)/src -L$$\(INET_PROJ\)/src -L$$\(SIMU5G_PROJ\)/src -lINET$$\(D\) -lsimu5g$$\(D\)
-# nascTime 2.0: the legacy v1 nodes stay in the tree (history, reference) but are not compiled.
-MAKEMAKE_OPTIONS := $(MAKEMAKE_OPTIONS) -Xnasctime/nodes
 
 makefiles: checkenvir
 	@$(info *** CREATING Makefile with:)

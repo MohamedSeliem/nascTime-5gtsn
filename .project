@@ -3,8 +3,8 @@
 	<name>nascTime</name>
 	<comment></comment>
 	<projects>
-		<project>inet-4.6.0</project>
-		<project>simu5g-1.5.0</project>
+		<project>inet</project>
+		<project>simu5G</project>
 	</projects>
 	<buildSpec>
 		<buildCommand>

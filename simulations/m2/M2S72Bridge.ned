@@ -7,7 +7,7 @@
 package nasctime.simulations.m2;
 
 import inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator;
-import inet.node.contract.INetworkNode;
+import inet.node.contract.IEthernetNetworkNode;
 import inet.node.ethernet.Eth10G;
 import inet.node.ethernet.Eth1G;
 import inet.node.inet.Router;
@@ -66,7 +66,7 @@ network M2S72Bridge
         router: Router {
             @display("p=351,115;i=device/smallrouter");
         }
-        listener: <default("StandardHost")> like INetworkNode {
+        listener: <default("StandardHost")> like IEthernetNetworkNode {
             @display("p=351,215;i=device/pc");
         }
         upf: Upf {
@@ -78,7 +78,7 @@ network M2S72Bridge
         ue[numUe]: NrUe {
             @display("p=500,500,row,120");
         }
-        talker[numUe]: <default("StandardHost")> like INetworkNode {
+        talker[numUe]: <default("StandardHost")> like IEthernetNetworkNode {
             @display("p=500,650,row,120;i=device/device");
         }
         dsTt[numUe]: PassThroughTt {

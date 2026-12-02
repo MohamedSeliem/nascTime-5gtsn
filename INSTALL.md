@@ -152,6 +152,28 @@ cd examples/gptp-tc && ../../bin/nasctime -u Qtenv -f omnetpp.ini -c TimeAware
 
 `bin/nasctime` (release) and `bin/nasctime_dbg` (debug, after `make MODE=debug` with debug builds of INET and Simu5G) load `libnasctime` and set the NED path (`src`, `simulations`, Simu5G, INET). They also exclude the legacy v1 packages.
 
+## Optional: using the OMNeT++ IDE
+
+The command-line build above does not depend on the IDE or on IDE project names: `make` takes INET and Simu5G from `INET_ROOT` and `SIMU5G_ROOT`. The IDE additionally needs nascTime's **project references** to INET and Simu5G. It derives from them the NED path, the libraries loaded when a simulation is launched from the IDE, and the C++ code navigation.
+
+**Three names can differ for the same project:**
+
+| Name | Example (INET) | Where it comes from |
+|---|---|---|
+| Directory name | `inet-4.7.0`, `inet4.7` | How the archive was unpacked, or the opp_env workspace layout |
+| Declared project name | `inet` | The `<name>` in the project's own `.project` file |
+| Workspace project name | `inet`, `inet-4.7.0`, … | The name the project has in your IDE workspace. It is normally the declared name, but differs if the project was renamed, or imported by a tool that names it differently. |
+
+Eclipse resolves project references by **workspace project name** only. There are no aliases or patterns, and a reference to a name that does not exist is silently left unresolved. nascTime's `.project` therefore references the declared upstream names, `inet` (INET 4.7.0) and `simu5G` (Simu5G 1.8.1). If your workspace uses other names, select the references by hand.
+
+1. Start the IDE from the environment of step 1, for example `opp_env shell --build-modes release simu5g-1.8.1` and then `omnetpp`. The IDE's Build runs the top-level `make`, which needs `INET_ROOT` and `SIMU5G_ROOT`.
+2. Import INET, Simu5G and nascTime with **File → Import → General → Existing Projects into Workspace**. Leave **Copy projects into workspace** unchecked.
+3. Right-click **nascTime → Properties → Project References**, tick your INET 4.7.0 and Simu5G 1.8.1 projects under whatever names they have, and click **Apply and Close**. Untick any entry that is not a project in your workspace.
+4. Check that the Simu5G project references your INET project the same way. Simu5G's own `.project` refers to INET as `inet-4.7.0`, and Simu5G's INSTALL asks for this check.
+5. Build with **Project → Build All**.
+
+Eclipse saves the ticked references into nascTime's `.project`. That is a local change for your workspace; there is no need to commit it.
+
 ## Optional: research regression suites and runners
 
 **Regression suites.** The Python suites under `simulations/m2/check` are the research regression suites that CI runs (tier-0). They need only Python 3 and `git`; most need no simulator. Each suite is run from that directory, for example:
