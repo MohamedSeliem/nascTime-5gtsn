@@ -2,7 +2,8 @@
 #
 # Regression validation only: no build, no simulation, no secrets. It produces no scientific evidence.
 # The suites test the research tooling that needs no simulator: the M2S72 configuration generator, the offline TSN AF
-# compiler (base, TAS and common-epoch schedules) and the bridge-delay observer.
+# compiler (base, TAS and common-epoch schedules), the bridge-delay observer, and the consistency of the OMNeT++ IDE
+# project metadata (.project, .oppbuildspec, .nedexclusions, .nedfolders, .cproject).
 #
 # Every suite step passes only if all three checks hold:
 #   (a) the process exit code is 0;
@@ -172,6 +173,10 @@ jobs:
         if: ${{ !cancelled() && steps.runner.outcome == 'success' }}
         run: '"$RUNNER_TEMP/tier0/run_suite.sh" test_bridge_delay.py "M2B-2 bridge-delay observer tests: 33 / 33 PASS, 0 FAIL"'
 
+      - name: Suite test_project_metadata.py
+        if: ${{ !cancelled() && steps.runner.outcome == 'success' }}
+        run: '"$RUNNER_TEMP/tier0/run_suite.sh" test_project_metadata.py "project metadata tests: 12 / 12 PASS, 0 FAIL"'
+
       - name: Not run in tier 0
         if: ${{ always() }}
         run: |
@@ -211,9 +216,9 @@ jobs:
                 echo "| \`$suite\` | **$verdict** | $rc | $dur | \`$(esc "$actual")\` | \`$(esc "$expected")\` |"
               done < "$R/results.tsv"
             fi
-            if [[ "$ran" -ne 5 ]]; then
+            if [[ "$ran" -ne 6 ]]; then
               echo
-              echo "**Only $ran of 5 declared suites produced a result; the rest were not run (see the step logs).**"
+              echo "**Only $ran of 6 declared suites produced a result; the rest were not run (see the step logs).**"
             fi
             echo
             echo "### NOT RUN in tier 0"
