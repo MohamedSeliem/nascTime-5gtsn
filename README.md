@@ -9,7 +9,9 @@ nascTime models the 5G system as a TSN bridge (3GPP TS 23.501 §5.27–5.28) in 
 - **5G transport.** The 5G system carries Ethernet frames in Ethernet PDU sessions.
 - **Time synchronisation.** The TTs act as an IEEE 802.1AS transparent clock across the 5G system.
 
-**Status:** release candidate **2.0-rc1**. See the [release notes](docs/release/v2.0-rc1.md).
+**Status:** release candidate **2.0-rc2**. See the [2.0-rc2 release notes](docs/release/v2.0-rc2.md); the [2.0-rc1 release notes](docs/release/v2.0-rc1.md) contain the full capability, compatibility and limitation tables.
+
+**Tested platforms:** Linux x86_64 (Ubuntu 24.04) and macOS on Apple Silicon (native ARM64).
 
 **Software stack:**
 - OMNeT++ 6.5.0;
@@ -57,7 +59,7 @@ TSN device ── NW-TT ── UPF ── gNB ~~ 5G NR ~~──────┤
 | IEEE 802.1Qbv gates at the TT ports | INET time-aware shaper, driven by the TT gate clocks; schedules from the offline TSN AF compiler | [`tas`](examples/tas/README.md) |
 | IEEE 802.1CB FRER over two disjoint 5G paths, downlink and uplink | INET stream redundancy; two UEs, gNBs and UPFs; one DS-TT per UE | [`frer`](examples/frer/README.md) |
 
-The [release notes](docs/release/v2.0-rc1.md) list the limitations and compare 2.0 with v1.
+The [2.0-rc1 release notes](docs/release/v2.0-rc1.md) list the limitations and compare 2.0 with v1; the [2.0-rc2 release notes](docs/release/v2.0-rc2.md) list the changes since rc1.
 
 ## Examples
 
