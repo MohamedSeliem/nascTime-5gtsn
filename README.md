@@ -11,7 +11,7 @@ nascTime models the 5G system as a TSN bridge (3GPP TS 23.501 §5.27–5.28) in 
 
 **Status:** release candidate **2.0-rc2**. See the [2.0-rc2 release notes](docs/release/v2.0-rc2.md); the [2.0-rc1 release notes](docs/release/v2.0-rc1.md) contain the full capability, compatibility and limitation tables.
 
-**Tested platforms:** Linux x86_64 (Ubuntu 24.04) and macOS on Apple Silicon (native ARM64).
+**Tested platforms:** Linux x86_64 (Ubuntu 24.04) and macOS on Apple Silicon (native ARM64, manual installation; the `opp_env` route is not yet validated on macOS).
 
 **Software stack:**
 - OMNeT++ 6.5.0;

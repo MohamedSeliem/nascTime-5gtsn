@@ -104,7 +104,9 @@ export INET_ROOT=<path>/inet-4.7.0 SIMU5G_ROOT=<path>/simu5g-1.8.1
 
 ### macOS (Apple Silicon)
 
-The same three versions (OMNeT++ 6.5.0, INET 4.7.0 and unmodified Simu5G 1.8.1) build natively on Apple Silicon. Build all three in release mode as native ARM64 binaries, not under Rosetta. Use either `opp_env` (step 1; `opp_env` supports macOS) or a manual installation (above).
+The same three versions (OMNeT++ 6.5.0, INET 4.7.0 and unmodified Simu5G 1.8.1) build natively on Apple Silicon. Build all three in release mode as native ARM64 binaries, not under Rosetta.
+
+**Validated route: manual installation.** The independent macOS validation used a native **manual installation** of the three projects ("Alternative: manual installation" above). The `opp_env` route (step 1) has **not** been validated on macOS.
 
 On macOS, these points differ from the Linux instructions:
 - **Prerequisites:**
@@ -125,6 +127,8 @@ git clone https://github.com/MohamedSeliem/nascTime-5gtsn.git
 ```bash
 cd nascTime-5gtsn
 ```
+
+To build a specific release instead of the latest `master`, check out its tag, for example `git checkout v2.0-rc2`.
 
 ```bash
 make -j"$(nproc)"
