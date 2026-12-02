@@ -25,7 +25,6 @@ results/
 
 # Generated files
 .oppfeaturestate
-.nedexclusions
 *.d
 *.o
 *.so
