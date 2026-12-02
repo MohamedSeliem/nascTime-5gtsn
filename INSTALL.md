@@ -10,7 +10,9 @@ nascTime 2.0 needs exactly these versions:
 | nascTime | 2.0 (this repository, `master`) | this repository |
 
 **Also required:**
-- Linux x86_64 (tested on Ubuntu 24.04);
+- one of the tested platforms:
+  - Linux x86_64, tested on Ubuntu 24.04;
+  - macOS on Apple Silicon (ARM64), with native ARM64 release builds (see [macOS (Apple Silicon)](#macos-apple-silicon));
 - Python 3.8 or later, used by the smoke test and the example summaries;
 - `git`;
 - about 15 GB of free disk space;
@@ -100,6 +102,20 @@ source <omnetpp-6.5.0>/setenv
 export INET_ROOT=<path>/inet-4.7.0 SIMU5G_ROOT=<path>/simu5g-1.8.1
 ```
 
+### macOS (Apple Silicon)
+
+The same three versions (OMNeT++ 6.5.0, INET 4.7.0 and unmodified Simu5G 1.8.1) build natively on Apple Silicon. Build all three in release mode as native ARM64 binaries, not under Rosetta.
+
+**Validated route: manual installation.** The independent macOS validation used a native **manual installation** of the three projects ("Alternative: manual installation" above). The `opp_env` route (step 1) has **not** been validated on macOS.
+
+On macOS, these points differ from the Linux instructions:
+- **Prerequisites:**
+  - Install the Xcode Command Line Tools (`xcode-select --install`).
+  - Install the other OMNeT++ prerequisites as described in the macOS chapter of the [OMNeT++ 6.5 Installation Guide](https://doc.omnetpp.org/omnetpp/InstallGuide.pdf).
+  - INET 4.7 also needs Z3 and the FFmpeg libraries, for example from Homebrew.
+- **`nproc`:** macOS has no `nproc` command. Wherever these instructions use `-j"$(nproc)"`, use `-j"$(sysctl -n hw.ncpu)"` instead.
+- **Library name:** the nascTime library is `src/libnasctime.dylib` instead of `src/libnasctime.so`. `bin/nasctime` finds either.
+
 ## 2. Build nascTime 2.0
 
 In the environment from step 1:
@@ -112,11 +128,15 @@ git clone https://github.com/MohamedSeliem/nascTime-5gtsn.git
 cd nascTime-5gtsn
 ```
 
+To build a specific release instead of the latest `master`, check out its tag, for example `git checkout v2.0-rc2`.
+
 ```bash
 make -j"$(nproc)"
 ```
 
-This builds `src/libnasctime.so`, which contains all nascTime 2.0 modules. The legacy v1 sources in the tree are not compiled.
+On macOS, use `make -j"$(sysctl -n hw.ncpu)"`.
+
+This builds `src/libnasctime.so` (`src/libnasctime.dylib` on macOS), which contains all nascTime 2.0 modules. The legacy v1 sources in the tree are not compiled.
 
 ## 3. Check the build: smoke test
 
@@ -197,7 +217,7 @@ Never load `libnasctime_m2` and `libnasctime` together.
 | `INET_ROOT is not set` / `SIMU5G_ROOT is not set` | Not in the environment of step 1 (`opp_env shell …`, or `setenv` + `export`) |
 | `unable to find library -lsimu5g` or `-lINET` | INET or Simu5G not built in release mode, or `SIMU5G_ROOT` / `INET_ROOT` points to a source tree that has not been built |
 | NED errors mentioning `nasctime.nodes`, `NRUeDsTt` or `ethg` | The legacy v1 packages are on the NED path. Run through `bin/nasctime`, and don't set `NASCTIME_NED_EXCLUDE` to an empty value. |
-| A smoke or example check prints `FAIL` | Report it with the output (see the handover checklist in [`docs/release/v2.0-rc1-handover.md`](docs/release/v2.0-rc1-handover.md)) |
+| A smoke or example check prints `FAIL` | Report it with the output (see the testing checklist in [`docs/release/v2.0-rc1-handover.md`](docs/release/v2.0-rc1-handover.md)) |
 
 ## nascTime 1.x
 
